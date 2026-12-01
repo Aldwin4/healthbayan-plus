@@ -38,8 +38,32 @@
           >
           <a href="/admin/patients" class="nav-admin-link">Patients</a>
           <span class="nav-admin-badge" title="Administrator area">Admin</span>
+          <button
+            type="button"
+            id="sidebarToggleBtn"
+            class="nav-toggle-btn"
+            aria-expanded="false"
+            aria-controls="appSidebar"
+            aria-label="Open navigation menu"
+          >
+            <span class="nav-toggle-line" aria-hidden="true"></span>
+            <span class="nav-toggle-line" aria-hidden="true"></span>
+            <span class="nav-toggle-line" aria-hidden="true"></span>
+          </button>
         </div>
       </nav>
+      <div
+        id="adminNotifPanel"
+        class="notif-panel notif-panel--topbar"
+        role="dialog"
+        aria-label="Admin notifications"
+        hidden
+      >
+        <h3 class="notif-panel-title">Admin notifications</h3>
+        <div id="adminNotifPanelList" class="notif-list">
+          <p class="notif-empty">Loading notifications...</p>
+        </div>
+      </div>
     </header>
 
     <main class="section section-alt" id="main-admin-home">
@@ -176,53 +200,6 @@
     <footer class="site-footer">
       <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
     </footer>
-
-    <div
-      id="homeMenuBackdrop"
-      class="home-menu-backdrop"
-      hidden
-      aria-hidden="true"
-    ></div>
-
-    <div class="home-menu-dock">
-      <div
-        id="adminNotifPanel"
-        class="notif-panel"
-        role="dialog"
-        aria-label="Admin notifications"
-        hidden
-      >
-        <h3 class="notif-panel-title">Admin notifications</h3>
-        <div id="adminNotifPanelList" class="notif-list">
-          <p class="notif-empty">Loading notifications...</p>
-        </div>
-      </div>
-      <div
-        id="homeMenuPanel"
-        class="home-menu-panel"
-        role="dialog"
-        aria-label="Account menu"
-        hidden
-      >
-        <div class="home-menu-user">
-          <p class="home-menu-user-label">Signed in as admin</p>
-          <p id="menuAdminUser" class="home-menu-user-email">Loading...</p>
-        </div>
-        <a href="/admin/logout" class="home-menu-logout">Log out</a>
-      </div>
-      <button
-        type="button"
-        id="homeMenuBtn"
-        class="home-hamburger-btn"
-        aria-expanded="false"
-        aria-controls="homeMenuPanel"
-        aria-label="Open menu"
-      >
-        <span class="home-hamburger-line" aria-hidden="true"></span>
-        <span class="home-hamburger-line" aria-hidden="true"></span>
-        <span class="home-hamburger-line" aria-hidden="true"></span>
-      </button>
-    </div>
 
     <script
       src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
@@ -626,63 +603,17 @@
           );
         });
 
-        var btn = document.getElementById("homeMenuBtn");
-        var panel = document.getElementById("homeMenuPanel");
-        var backdrop = document.getElementById("homeMenuBackdrop");
-        var menuAdminUser = document.getElementById("menuAdminUser");
-
-        fetch("/api/auth/status", { credentials: "same-origin" })
-          .then(function (res) {
-            return res.ok ? res.json() : null;
-          })
-          .then(function (data) {
-            if (data && data.admin_logged_in && data.admin_email) {
-              menuAdminUser.textContent = data.admin_email;
-            } else {
-              menuAdminUser.textContent = "Administrator";
-            }
-          })
-          .catch(function () {
-            menuAdminUser.textContent = "Administrator";
-          });
-
-        function openMenu() {
-          panel.hidden = false;
-          backdrop.hidden = false;
-          btn.setAttribute("aria-expanded", "true");
-          btn.setAttribute("aria-label", "Close menu");
-          btn.classList.add("is-open");
-        }
-
         function toggleAdminNotifPanel() {
           var willOpen = adminNotifPanel.hidden;
           adminNotifPanel.hidden = !willOpen;
           adminNotifBtn.setAttribute("aria-expanded", String(willOpen));
         }
 
-        function closeMenu() {
-          panel.hidden = true;
-          backdrop.hidden = true;
-          btn.setAttribute("aria-expanded", "false");
-          btn.setAttribute("aria-label", "Open menu");
-          btn.classList.remove("is-open");
-        }
-
-        function toggleMenu() {
-          if (panel.hidden) openMenu();
-          else closeMenu();
-        }
-
-        btn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          toggleMenu();
-        });
         adminNotifBtn.addEventListener("click", function (e) {
           e.stopPropagation();
           toggleAdminNotifPanel();
         });
 
-        backdrop.addEventListener("click", closeMenu);
         document.addEventListener("click", function (e) {
           if (!adminNotifPanel.hidden && !adminNotifPanel.contains(e.target) && !adminNotifBtn.contains(e.target)) {
             adminNotifPanel.hidden = true;
@@ -691,7 +622,6 @@
         });
 
         document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape" && !panel.hidden) closeMenu();
           if (e.key === "Escape" && !adminNotifPanel.hidden) {
             adminNotifPanel.hidden = true;
             adminNotifBtn.setAttribute("aria-expanded", "false");

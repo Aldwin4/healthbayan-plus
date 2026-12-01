@@ -30,6 +30,23 @@
     return here === path || here.indexOf(path + "/") === 0;
   }
 
+  function buildToggle() {
+    var button = document.createElement("button");
+    button.type = "button";
+    button.id = "sidebarToggleBtn";
+    button.className = "nav-toggle-btn";
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-controls", "appSidebar");
+    button.setAttribute("aria-label", "Open navigation menu");
+    for (var i = 0; i < 3; i++) {
+      var line = document.createElement("span");
+      line.className = "nav-toggle-line";
+      line.setAttribute("aria-hidden", "true");
+      button.appendChild(line);
+    }
+    return button;
+  }
+
   ready(function () {
     var body = document.body;
     if (!body || !body.classList.contains("page-home")) return;
@@ -55,19 +72,19 @@
 
     var aside = document.createElement("aside");
     aside.className = "app-sidebar";
+    aside.id = "appSidebar";
     aside.setAttribute("aria-label", "Main navigation");
+    aside.setAttribute("aria-hidden", "true");
 
-    var brand = document.createElement("a");
-    brand.className = "app-sidebar-brand";
-    brand.href = isAdmin ? "/admin/homepage" : "/homepage";
-    var mark = document.createElement("span");
-    mark.className = "app-sidebar-mark";
-    mark.setAttribute("aria-hidden", "true");
-    brand.appendChild(mark);
-    var brandText = document.createElement("span");
-    brandText.textContent = "HealthBayan";
-    brand.appendChild(brandText);
-    aside.appendChild(brand);
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "app-sidebar-close";
+    closeBtn.setAttribute("aria-label", "Close navigation menu");
+    var closeMark = document.createElement("span");
+    closeMark.setAttribute("aria-hidden", "true");
+    closeMark.textContent = "\u00d7";
+    closeBtn.appendChild(closeMark);
+    aside.appendChild(closeBtn);
 
     var nav = document.createElement("nav");
     nav.className = "app-sidebar-nav";
@@ -85,13 +102,73 @@
     body.insertBefore(aside, body.firstChild);
     body.classList.add("app-has-sidebar");
 
-    // Remove the floating burger menu (and its logout entry).
-    var dock = document.querySelector(".home-menu-dock");
-    if (dock) dock.parentNode.removeChild(dock);
-    var backdrop = document.querySelector(".home-menu-backdrop");
-    if (backdrop) backdrop.parentNode.removeChild(backdrop);
+    var backdrop = document.createElement("div");
+    backdrop.className = "app-sidebar-backdrop";
+    backdrop.hidden = true;
+    backdrop.setAttribute("aria-hidden", "true");
+    aside.parentNode.insertBefore(backdrop, aside.nextSibling);
 
-    // The sidebar now owns primary navigation; hide duplicate top-bar links.
+    var navInner = document.querySelector(".site-header .nav-inner");
+    var toggle = document.getElementById("sidebarToggleBtn");
+    if (!toggle && navInner) {
+      toggle = buildToggle();
+      var toolbar =
+        navInner.querySelector(".home-nav-right, .nav-admin-toolbar") ||
+        navInner;
+      toolbar.appendChild(toggle);
+    }
+
+    function setSidebar(open) {
+      aside.classList.toggle("is-open", open);
+      aside.setAttribute("aria-hidden", String(!open));
+      backdrop.hidden = !open;
+      body.classList.toggle("app-sidebar-open", open);
+      if (toggle) {
+        toggle.classList.toggle("is-open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.setAttribute(
+          "aria-label",
+          open ? "Close navigation menu" : "Open navigation menu",
+        );
+      }
+    }
+
+    function toggleSidebar() {
+      setSidebar(!aside.classList.contains("is-open"));
+    }
+
+    if (toggle) toggle.addEventListener("click", toggleSidebar);
+    closeBtn.addEventListener("click", function () {
+      setSidebar(false);
+    });
+    backdrop.addEventListener("click", function () {
+      setSidebar(false);
+    });
+    nav.addEventListener("click", function (e) {
+      if (e.target.closest("a")) setSidebar(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && aside.classList.contains("is-open")) {
+        setSidebar(false);
+      }
+    });
+
+    // Remove the legacy floating menu, keeping any notification panel visible
+    // by moving it into the shared top bar.
+    var dock = document.querySelector(".home-menu-dock");
+    if (dock) {
+      var notifPanel = dock.querySelector(".notif-panel");
+      var header = document.querySelector(".site-header");
+      if (notifPanel && header) {
+        notifPanel.classList.add("notif-panel--topbar");
+        header.appendChild(notifPanel);
+      }
+      dock.parentNode.removeChild(dock);
+    }
+    var menuBackdrop = document.querySelector(".home-menu-backdrop");
+    if (menuBackdrop) menuBackdrop.parentNode.removeChild(menuBackdrop);
+
+    // The sidebar owns primary navigation; hide duplicate top-bar links.
     document.querySelectorAll(".nav-admin-link").forEach(function (el) {
       el.style.display = "none";
     });

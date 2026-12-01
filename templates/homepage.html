@@ -36,8 +36,32 @@
             >Your profile</a
           >
           <span id="userRoleBadge" class="user-role-badge" hidden>BHW</span>
+          <button
+            type="button"
+            id="sidebarToggleBtn"
+            class="nav-toggle-btn"
+            aria-expanded="false"
+            aria-controls="appSidebar"
+            aria-label="Open navigation menu"
+          >
+            <span class="nav-toggle-line" aria-hidden="true"></span>
+            <span class="nav-toggle-line" aria-hidden="true"></span>
+            <span class="nav-toggle-line" aria-hidden="true"></span>
+          </button>
         </div>
       </nav>
+      <div
+        id="bhwNotifPanel"
+        class="notif-panel notif-panel--topbar"
+        role="dialog"
+        aria-label="Announcement notifications"
+        hidden
+      >
+        <h3 class="notif-panel-title">Announcements</h3>
+        <div id="bhwNotifPanelList" class="notif-list">
+          <p class="notif-empty">Loading announcements...</p>
+        </div>
+      </div>
     </header>
 
     <main class="section section-alt" id="main-home">
@@ -118,53 +142,6 @@
       <p>&copy; <span id="y"></span> HealthBayan+. Signed-in home.</p>
     </footer>
 
-    <div
-      id="homeMenuBackdrop"
-      class="home-menu-backdrop"
-      hidden
-      aria-hidden="true"
-    ></div>
-
-    <div class="home-menu-dock">
-      <div
-        id="bhwNotifPanel"
-        class="notif-panel"
-        role="dialog"
-        aria-label="Announcement notifications"
-        hidden
-      >
-        <h3 class="notif-panel-title">Announcements</h3>
-        <div id="bhwNotifPanelList" class="notif-list">
-          <p class="notif-empty">Loading announcements...</p>
-        </div>
-      </div>
-      <div
-        id="homeMenuPanel"
-        class="home-menu-panel"
-        role="dialog"
-        aria-label="Account menu"
-        hidden
-      >
-        <div class="home-menu-user">
-          <p class="home-menu-user-label">Signed in as</p>
-          <p id="menuUserEmail" class="home-menu-user-email">Loading...</p>
-        </div>
-        <a href="/logout" class="home-menu-logout">Log out</a>
-      </div>
-      <button
-        type="button"
-        id="homeMenuBtn"
-        class="home-hamburger-btn"
-        aria-expanded="false"
-        aria-controls="homeMenuPanel"
-        aria-label="Open menu"
-      >
-        <span class="home-hamburger-line" aria-hidden="true"></span>
-        <span class="home-hamburger-line" aria-hidden="true"></span>
-        <span class="home-hamburger-line" aria-hidden="true"></span>
-      </button>
-    </div>
-
     <script>
       document.getElementById("y").textContent = new Date().getFullYear();
 
@@ -185,11 +162,6 @@
         window.addEventListener("popstate", function () {
           history.pushState({ page: "homepage" }, "", window.location.href);
         });
-
-        var btn = document.getElementById("homeMenuBtn");
-        var panel = document.getElementById("homeMenuPanel");
-        var backdrop = document.getElementById("homeMenuBackdrop");
-        var menuUserEmail = document.getElementById("menuUserEmail");
 
         var greetingEl = document.getElementById("userGreeting");
         var introEl = document.getElementById("userDashboardIntro");
@@ -212,7 +184,6 @@
           })
           .then(function (data) {
             if (data && data.logged_in && data.email) {
-              menuUserEmail.textContent = data.email;
               var first = (data.first_name || "").trim();
               var last = (data.last_name || "").trim();
               var role = (data.role || "").trim();
@@ -232,13 +203,11 @@
                 roleBadge.hidden = false;
               }
             } else {
-              menuUserEmail.textContent = "Unknown user";
               greetingEl.textContent = "Welcome";
               introEl.textContent = "Could not load your session.";
             }
           })
           .catch(function () {
-            menuUserEmail.textContent = "Unknown user";
             greetingEl.textContent = "Welcome";
             introEl.textContent =
               "Could not load your dashboard. Check your connection.";
@@ -391,43 +360,17 @@
           userAiReply.innerHTML = "";
         });
 
-        function openMenu() {
-          panel.hidden = false;
-          backdrop.hidden = false;
-          btn.setAttribute("aria-expanded", "true");
-          btn.setAttribute("aria-label", "Close menu");
-          btn.classList.add("is-open");
-        }
-
-        function closeMenu() {
-          panel.hidden = true;
-          backdrop.hidden = true;
-          btn.setAttribute("aria-expanded", "false");
-          btn.setAttribute("aria-label", "Open menu");
-          btn.classList.remove("is-open");
-        }
-
-        function toggleMenu() {
-          if (panel.hidden) openMenu();
-          else closeMenu();
-        }
-
         function toggleBhwNotifPanel() {
           var willOpen = bhwNotifPanel.hidden;
           bhwNotifPanel.hidden = !willOpen;
           bhwNotifBtn.setAttribute("aria-expanded", String(willOpen));
         }
 
-        btn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          toggleMenu();
-        });
         bhwNotifBtn.addEventListener("click", function (e) {
           e.stopPropagation();
           toggleBhwNotifPanel();
         });
 
-        backdrop.addEventListener("click", closeMenu);
         document.addEventListener("click", function (e) {
           if (
             !bhwNotifPanel.hidden &&
@@ -440,7 +383,6 @@
         });
 
         document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape" && !panel.hidden) closeMenu();
           if (e.key === "Escape" && !bhwNotifPanel.hidden) {
             bhwNotifPanel.hidden = true;
             bhwNotifBtn.setAttribute("aria-expanded", "false");

@@ -108,8 +108,7 @@ h2,
 h3,
 .title,
 .brand,
-.auth-brand,
-.app-sidebar-brand {
+.auth-brand {
   font-family: var(--font-display);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1933,6 +1932,13 @@ body.page-home {
   box-shadow: var(--shadow);
 }
 
+.notif-panel--topbar {
+  position: absolute;
+  top: calc(100% - 0.35rem);
+  right: 1.25rem;
+  z-index: 210;
+}
+
 .notif-panel-title {
   margin: 0 0 0.5rem;
   font-family: var(--font-display);
@@ -2561,8 +2567,76 @@ form {
 /* ========== Left app sidebar ========== */
 
 body.app-has-sidebar {
-  padding-left: 248px;
   padding-bottom: 2rem;
+}
+
+body.app-sidebar-open {
+  overflow: hidden;
+}
+
+.nav-toggle-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: #fff;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.nav-toggle-btn:hover {
+  border-color: rgba(13, 148, 136, 0.35);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.nav-toggle-btn:focus-visible {
+  outline: 2px solid var(--primary-action);
+  outline-offset: 3px;
+}
+
+.nav-toggle-line {
+  display: block;
+  width: 18px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-main);
+  transition:
+    transform 0.2s,
+    opacity 0.2s;
+}
+
+.nav-toggle-btn.is-open .nav-toggle-line:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+.nav-toggle-btn.is-open .nav-toggle-line:nth-child(2) {
+  opacity: 0;
+}
+
+.nav-toggle-btn.is-open .nav-toggle-line:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+.app-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  background: rgba(15, 23, 42, 0.35);
+  backdrop-filter: blur(2px);
+}
+
+.app-sidebar-backdrop[hidden] {
+  display: none;
 }
 
 .app-sidebar {
@@ -2570,8 +2644,8 @@ body.app-has-sidebar {
   top: 0;
   left: 0;
   bottom: 0;
-  z-index: 120;
-  width: 248px;
+  z-index: 200;
+  width: min(280px, 84vw);
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -2580,30 +2654,44 @@ body.app-has-sidebar {
   border-right: 1px solid var(--border-soft);
   box-shadow: 8px 0 30px rgba(6, 78, 59, 0.06);
   overflow-y: auto;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform 0.25s ease,
+    visibility 0.25s ease;
 }
 
-.app-sidebar-brand {
-  display: flex;
+.app-sidebar.is-open {
+  transform: translateX(0);
+  visibility: visible;
+}
+
+.app-sidebar-close {
+  align-self: flex-end;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.35rem 0.5rem 0.9rem;
-  font-weight: 600;
-  font-size: 1.05rem;
+  justify-content: center;
+  padding: 0;
+  margin-bottom: 0.25rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: #fff;
   color: var(--text-main);
-  text-decoration: none;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
-.app-sidebar-brand:hover {
-  text-decoration: none;
+.app-sidebar-close:hover {
+  background: #f0fdfa;
+  border-color: rgba(13, 148, 136, 0.35);
 }
 
-.app-sidebar-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: url("/static/healthbayan-logo-simple.svg") center / contain
-    no-repeat;
-  flex-shrink: 0;
+.app-sidebar-close:focus-visible {
+  outline: 2px solid var(--primary-action);
+  outline-offset: 3px;
 }
 
 .app-sidebar-nav {
@@ -2672,51 +2760,9 @@ body.app-has-sidebar {
 }
 
 @media (max-width: 900px) {
-  body.app-has-sidebar {
-    padding-left: 0;
-  }
-
-  .app-sidebar {
-    position: static;
-    width: auto;
-    height: auto;
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    padding: 0.6rem 0.75rem;
-    border-right: none;
-    border-bottom: 1px solid var(--border-soft);
-    box-shadow: none;
-    overflow: visible;
-  }
-
-  .app-sidebar-brand {
-    padding: 0.2rem 0.4rem;
-    font-size: 0.95rem;
-  }
-
-  .app-sidebar-mark {
-    width: 28px;
-    height: 28px;
-  }
-
-  .app-sidebar-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-
-  .app-sidebar-link {
-    padding: 0.4rem 0.6rem;
-    font-size: 0.88rem;
-  }
-
-  .app-sidebar-logout {
-    margin-top: 0;
-    margin-left: auto;
-    padding: 0.38rem 0.65rem;
-    font-size: 0.85rem;
+  .nav-toggle-btn {
+    width: 38px;
+    height: 38px;
   }
 }
 
