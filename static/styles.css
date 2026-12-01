@@ -983,6 +983,20 @@ body.page-home {
   gap: 0.5rem 1rem;
 }
 
+/* BHW/user layout: keep the burger at the far left, brand beside it, and
+   the remaining top-bar actions pinned to the right. Admin is excluded. */
+.page-home:not(.page-admin-home) .nav-inner {
+  justify-content: flex-start;
+}
+
+.page-home:not(.page-admin-home) .nav-inner > .nav-toggle-btn {
+  order: -1;
+}
+
+.page-home:not(.page-admin-home) .nav-inner > .brand {
+  margin-right: auto;
+}
+
 .page-admin-home .nav-inner {
   justify-content: space-between;
   align-items: center;
