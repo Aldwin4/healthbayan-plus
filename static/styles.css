@@ -251,7 +251,6 @@ a:hover {
   border-radius: 20px;
   box-shadow: var(--shadow);
   overflow: hidden;
-  border-left: 4px solid var(--logo-blue);
 }
 
 .card--narrow {
@@ -789,7 +788,6 @@ body.landing-page footer a:focus-visible {
   border-radius: 20px;
   padding: 1.75rem;
   box-shadow: var(--shadow);
-  border-left: 4px solid var(--logo-blue);
 }
 
 .hero-card h2 {
@@ -2206,10 +2204,6 @@ button[type="submit"]:hover,
   border-color: var(--border-soft) !important;
 }
 
-.card {
-  border-left: 6px solid var(--logo-blue) !important;
-}
-
 .card-header {
   padding: 1.35rem 1.35rem 0.95rem;
   background: linear-gradient(
@@ -3011,3 +3005,75 @@ body.app-has-sidebar {
   }
 }
 
+
+/* ========== Global UI polish: sharp bold-bordered box buttons ========== */
+button,
+.btn-primary,
+.btn-secondary,
+.btn-sm,
+.btn-login,
+.btn-signup,
+.admin-search-btn,
+.admin-table-action,
+.user-ai-chip,
+.home-menu-logout,
+.notif-bell-btn,
+a[class*="btn-"],
+button[type="submit"],
+button[type="button"],
+button[type="reset"],
+input[type="submit"],
+input[type="button"],
+input[type="reset"],
+.nav-links .btn-login,
+.nav-links .btn-signup {
+  border-radius: 0 !important;
+  border: 2px solid #0f2922 !important;
+}
+
+button:hover,
+button:focus,
+button:active,
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:active,
+.btn-secondary:hover,
+.btn-secondary:focus,
+.btn-secondary:active,
+.btn-sm:hover,
+.btn-sm:focus,
+.btn-sm:active,
+.btn-login:hover,
+.btn-login:focus,
+.btn-login:active,
+.btn-signup:hover,
+.btn-signup:focus,
+.btn-signup:active,
+.admin-search-btn:hover,
+.admin-search-btn:focus,
+.admin-table-action:hover,
+.user-ai-chip:hover,
+.home-menu-logout:hover,
+.notif-bell-btn:hover,
+.nav-links .btn-login:hover,
+.nav-links .btn-signup:hover {
+  border-radius: 0 !important;
+  border-color: #0f2922 !important;
+}
+
+/* Remove green left accent borders from cards, containers, and panels */
+.card,
+.hero-card,
+.feature,
+.contact-card,
+.admin-table-wrap,
+.admin-chart-card,
+.admin-stat-card,
+.announcement-item,
+.home-menu-panel,
+.settings-check-item,
+.visit-logs-card,
+.notif-panel,
+.user-ai-composer {
+  border-left: 1px solid var(--border-soft) !important;
+}
