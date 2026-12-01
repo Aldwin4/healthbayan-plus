@@ -1002,6 +1002,16 @@ body.page-home {
   align-items: center;
 }
 
+/* BHW/admin headers: square burger button + circular HealthBayan logo */
+.page-home .nav-toggle-btn {
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+}
+
+.page-home .brand-mark {
+  border-radius: 50%;
+}
+
 .user-role-badge {
   font-size: 0.72rem;
   font-weight: 600;
@@ -1747,7 +1757,7 @@ body.page-home {
 .home-hamburger-btn {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: 4px;
   border: 1px solid var(--border-soft);
   background: #fff;
   box-shadow: var(--shadow);

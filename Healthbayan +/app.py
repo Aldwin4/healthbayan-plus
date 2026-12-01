@@ -1848,7 +1848,8 @@ def api_ai_monitoring_support():
 @app.route('/api/user/me', methods=['GET'])
 def api_user_me():
     uid = session.get('user_id')
-    if not uid:
+    email = (session.get('user_email') or '').strip().lower()
+    if not uid and not email:
         return jsonify({'status': 'error', 'message': 'Not signed in.'}), 401
     conn = get_db()
     if not conn:
@@ -1858,17 +1859,33 @@ def api_user_me():
         }), 503
     cursor = conn.cursor()
     try:
-        cursor.execute(
-            """
-            SELECT id, role, first_name, last_name, email, age, clinic_id, is_active,
-                   created_at, updated_at
-            FROM users
-            WHERE id = ?
-            LIMIT 1
-            """,
-            (uid,),
-        )
-        row = cursor.fetchone()
+        row = None
+        if uid:
+            cursor.execute(
+                """
+                SELECT id, role, first_name, last_name, email, age, clinic_id, is_active,
+                       created_at, updated_at
+                FROM users
+                WHERE id = ?
+                LIMIT 1
+                """,
+                (uid,),
+            )
+            row = cursor.fetchone()
+        # Sessions can outlive a database reseed/restore, so fall back to the
+        # email stored in the session before declaring the account missing.
+        if not row and email:
+            cursor.execute(
+                """
+                SELECT id, role, first_name, last_name, email, age, clinic_id, is_active,
+                       created_at, updated_at
+                FROM users
+                WHERE lower(email) = ?
+                LIMIT 1
+                """,
+                (email,),
+            )
+            row = cursor.fetchone()
     except Error as err:
         miss = _users_table_missing_response(err)
         if miss:
@@ -1877,11 +1894,14 @@ def api_user_me():
     finally:
         cursor.close()
     if not row:
-        return jsonify({'status': 'error', 'message': 'Account not found.'}), 404
-    if row.get('created_at'):
-        row['created_at'] = row['created_at'].isoformat(sep=' ', timespec='seconds')
-    if row.get('updated_at'):
-        row['updated_at'] = row['updated_at'].isoformat(sep=' ', timespec='seconds')
+        _clear_user_session()
+        return jsonify({'status': 'error', 'message': 'Not signed in.'}), 401
+    session['user_id'] = row['id']
+    session['user_email'] = row['email']
+    for key in ('created_at', 'updated_at'):
+        value = row.get(key)
+        if hasattr(value, 'isoformat'):
+            row[key] = value.isoformat(sep=' ', timespec='seconds')
     return jsonify({'status': 'ok', 'user': row}), 200
 
 
