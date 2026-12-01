@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Announcements — Admin — HealthBayan+</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/static/healthbayan-logo-simple.svg"
+    />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <a
+            href="/admin/announcements"
+            class="nav-admin-link nav-admin-link--current"
+            aria-current="page"
+            >Announcements</a
+          >
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-admin-announcements">
+      <div class="section-inner">
+        <p class="admin-back">
+          <a href="/admin/homepage">&larr; Back to dashboard</a>
+        </p>
+        <div class="admin-section-head">
+          <div>
+            <h1>Announcements</h1>
+            <p class="section-intro">
+              Create and manage announcements shown on the user homepage.
+            </p>
+          </div>
+          <div class="admin-export-actions no-print">
+            <button
+              type="button"
+              class="btn-primary btn-sm"
+              id="announcementPrintBtn"
+            >
+              Print / Save PDF
+            </button>
+          </div>
+        </div>
+        <p id="announcementPrintMeta" class="print-only print-meta"></p>
+
+        <section class="card card--admin-form">
+          <p
+            id="announcementStatus"
+            class="admin-status"
+            role="status"
+            aria-live="polite"
+          ></p>
+          <form id="announcementForm" class="admin-form">
+            <input type="hidden" id="announcementEditId" value="" />
+            <div>
+              <label for="announcementMessage">Announcement message</label>
+              <textarea
+                id="announcementMessage"
+                rows="3"
+                maxlength="1000"
+                placeholder="Type your announcement for users..."
+                required
+              ></textarea>
+            </div>
+            <div class="admin-form-actions">
+              <button
+                type="submit"
+                class="btn-secondary"
+                id="announcementSubmitBtn"
+              >
+                Post announcement
+              </button>
+              <button
+                type="button"
+                class="btn-secondary"
+                id="announcementCancelEditBtn"
+                hidden
+              >
+                Cancel edit
+              </button>
+            </div>
+          </form>
+          <div class="admin-table-wrap">
+            <table class="admin-table" aria-label="Announcement list">
+              <thead>
+                <tr>
+                  <th scope="col">Message</th>
+                  <th scope="col">Posted</th>
+                  <th scope="col">By</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="announcementTableBody">
+                <tr class="admin-table-placeholder">
+                  <td colspan="4">Loading…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var announceForm = document.getElementById("announcementForm");
+        var announceEditId = document.getElementById("announcementEditId");
+        var announceMessage = document.getElementById("announcementMessage");
+        var announceStatus = document.getElementById("announcementStatus");
+        var announceSubmitBtn = document.getElementById(
+          "announcementSubmitBtn",
+        );
+        var announceCancelEditBtn = document.getElementById(
+          "announcementCancelEditBtn",
+        );
+        var announcementTableBody = document.getElementById(
+          "announcementTableBody",
+        );
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function resetAnnouncementForm() {
+          announceEditId.value = "";
+          announceMessage.value = "";
+          announceSubmitBtn.textContent = "Post announcement";
+          announceCancelEditBtn.hidden = true;
+        }
+
+        function beginAnnouncementEdit(item) {
+          announceEditId.value = String(item.id);
+          announceMessage.value = item.message || "";
+          announceSubmitBtn.textContent = "Save announcement";
+          announceCancelEditBtn.hidden = false;
+          announceMessage.focus();
+        }
+
+        function loadAnnouncements() {
+          announcementTableBody.innerHTML =
+            '<tr class="admin-table-placeholder"><td colspan="4">Loading…</td></tr>';
+          fetch("/api/admin/announcements?limit=20", {
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                announcementTableBody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="4">Could not load announcements.</td></tr>';
+                return;
+              }
+              var rows = result.data.announcements || [];
+              if (rows.length === 0) {
+                announcementTableBody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="4">No announcements yet.</td></tr>';
+                return;
+              }
+              announcementTableBody.innerHTML = rows
+                .map(function (item) {
+                  var by = item.created_by ? escapeHtml(item.created_by) : "—";
+                  var at = item.created_at ? escapeHtml(item.created_at) : "—";
+                  return (
+                    "<tr>" +
+                    "<td>" +
+                    escapeHtml(item.message || "") +
+                    "</td>" +
+                    "<td>" +
+                    at +
+                    "</td>" +
+                    "<td>" +
+                    by +
+                    '</td><td><button type="button" class="btn-secondary btn-sm announcement-edit-btn" data-id="' +
+                    escapeHtml(String(item.id)) +
+                    '">Edit</button> <button type="button" class="btn-secondary btn-sm announcement-delete-btn" data-id="' +
+                    escapeHtml(String(item.id)) +
+                    '">Delete</button></td></tr>'
+                  );
+                })
+                .join("");
+
+              announcementTableBody
+                .querySelectorAll(".announcement-edit-btn")
+                .forEach(function (btn) {
+                  btn.addEventListener("click", function () {
+                    var id = btn.getAttribute("data-id");
+                    var found = rows.find(function (x) {
+                      return String(x.id) === String(id);
+                    });
+                    if (found) beginAnnouncementEdit(found);
+                  });
+                });
+
+              announcementTableBody
+                .querySelectorAll(".announcement-delete-btn")
+                .forEach(function (btn) {
+                  btn.addEventListener("click", function () {
+                    var id = btn.getAttribute("data-id");
+                    if (!window.confirm("Delete this announcement?")) return;
+                    announceStatus.textContent = "Deleting announcement...";
+                    fetch(
+                      "/api/admin/announcements/" + encodeURIComponent(id),
+                      {
+                        method: "DELETE",
+                        credentials: "same-origin",
+                      },
+                    )
+                      .then(function (res) {
+                        return res.json().then(function (data) {
+                          return { ok: res.ok, status: res.status, data: data };
+                        });
+                      })
+                      .then(function (result) {
+                        if (result.status === 401) {
+                          window.location.href = "/admin/login";
+                          return;
+                        }
+                        if (!result.ok || result.data.status !== "ok") {
+                          announceStatus.textContent =
+                            (result.data && result.data.message) ||
+                            "Could not delete announcement.";
+                          return;
+                        }
+                        announceStatus.textContent =
+                          "Announcement deleted successfully.";
+                        if (announceEditId.value === String(id))
+                          resetAnnouncementForm();
+                        loadAnnouncements();
+                      })
+                      .catch(function () {
+                        announceStatus.textContent = "Network error.";
+                      });
+                  });
+                });
+            })
+            .catch(function () {
+              announcementTableBody.innerHTML =
+                '<tr class="admin-table-placeholder"><td colspan="4">Network error.</td></tr>';
+            });
+        }
+
+        announceForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var editId = announceEditId.value.trim();
+          var message = announceMessage.value.trim();
+          if (!message) {
+            announceStatus.textContent = "Enter an announcement message.";
+            return;
+          }
+          announceStatus.textContent = editId
+            ? "Saving announcement..."
+            : "Posting announcement...";
+          fetch(
+            editId
+              ? "/api/admin/announcements/" + encodeURIComponent(editId)
+              : "/api/admin/announcements",
+            {
+              method: editId ? "PUT" : "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ message: message }),
+            },
+          )
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                announceStatus.textContent =
+                  (result.data && result.data.message) ||
+                  (editId
+                    ? "Could not save announcement."
+                    : "Could not post announcement.");
+                return;
+              }
+              announceStatus.textContent = editId
+                ? "Announcement updated successfully."
+                : "Announcement posted successfully.";
+              resetAnnouncementForm();
+              loadAnnouncements();
+            })
+            .catch(function () {
+              announceStatus.textContent = "Network error.";
+            });
+        });
+
+        announceCancelEditBtn.addEventListener("click", function () {
+          resetAnnouncementForm();
+          announceStatus.textContent = "";
+        });
+
+        var announcementPrintBtn = document.getElementById(
+          "announcementPrintBtn",
+        );
+        var announcementPrintMeta = document.getElementById(
+          "announcementPrintMeta",
+        );
+        if (announcementPrintBtn) {
+          announcementPrintBtn.addEventListener("click", function () {
+            if (announcementPrintMeta) {
+              announcementPrintMeta.textContent =
+                "HealthBayan+ announcements report · Generated " +
+                new Date().toLocaleString();
+            }
+            window.print();
+          });
+        }
+
+        resetAnnouncementForm();
+        loadAnnouncements();
+      })();
+    </script>
+    <script src="/static/app-shell.js" defer></script>
+  </body>
+</html>

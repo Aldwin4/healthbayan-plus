@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notification Settings — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <span class="user-role-badge">BHW</span>
+      </nav>
+    </header>
+
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back"><a href="/homepage">&larr; Back to homepage</a></p>
+        <h1>Notifications and alerts</h1>
+        <p class="section-intro">Choose which alerts you receive and review current system alerts.</p>
+        <div class="settings-layout">
+          <form id="settingsForm" class="admin-form card card--admin-form settings-card">
+            <div class="settings-card-head">
+              <h2>Notification Preferences</h2>
+              <p id="settingsStatus" class="admin-status" role="status" aria-live="polite"></p>
+            </div>
+            <div class="settings-grid">
+              <label class="settings-check-item">
+                <input type="checkbox" id="alertHighRisk" />
+                <span>
+                  <strong>High-risk status alerts</strong>
+                  <small>Notify when AI marks a patient as high risk.</small>
+                </span>
+              </label>
+              <label class="settings-check-item">
+                <input type="checkbox" id="alertFollowUp" />
+                <span>
+                  <strong>Follow-up reminders</strong>
+                  <small>Notify when at-risk follow-up is recommended.</small>
+                </span>
+              </label>
+              <label class="settings-check-item">
+                <input type="checkbox" id="alertAnnouncements" />
+                <span>
+                  <strong>Announcement alerts</strong>
+                  <small>Notify when admins post a new announcement.</small>
+                </span>
+              </label>
+            </div>
+            <div class="register-name-row">
+              <div>
+                <label for="preferredChannel">Preferred channel</label>
+                <select id="preferredChannel">
+                  <option value="in_app">In-app</option>
+                  <option value="email">Email (future)</option>
+                </select>
+              </div>
+              <div class="settings-channel-hint">
+                <p class="admin-field-hint">Email channel is reserved for a future update.</p>
+              </div>
+            </div>
+            <div class="register-name-row">
+              <div>
+                <label for="quietStart">Quiet hours start</label>
+                <input id="quietStart" type="time" />
+              </div>
+              <div>
+                <label for="quietEnd">Quiet hours end</label>
+                <input id="quietEnd" type="time" />
+              </div>
+            </div>
+            <div class="admin-form-actions">
+              <button type="submit" class="btn-primary">Save settings</button>
+              <button type="button" class="btn-secondary" id="refreshAlertsBtn">Refresh alerts</button>
+            </div>
+          </form>
+
+          <section class="card card--admin-form settings-card">
+            <div class="settings-card-head">
+              <h2>System Alerts</h2>
+              <p id="alertsStatus" class="admin-status" role="status" aria-live="polite"></p>
+            </div>
+            <div id="alertsList" class="alerts-list"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var settingsStatus = document.getElementById("settingsStatus");
+        var alertsStatus = document.getElementById("alertsStatus");
+        var alertsList = document.getElementById("alertsList");
+        var settingsForm = document.getElementById("settingsForm");
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function loadSettings() {
+          settingsStatus.textContent = "Loading settings...";
+          fetch("/api/user/notification-settings", { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                settingsStatus.textContent = (result.data && result.data.message) || "Could not load settings.";
+                return;
+              }
+              var s = result.data.settings || {};
+              document.getElementById("alertHighRisk").checked = !!s.alert_high_risk;
+              document.getElementById("alertFollowUp").checked = !!s.alert_follow_up;
+              document.getElementById("alertAnnouncements").checked = !!s.alert_announcements;
+              document.getElementById("preferredChannel").value = s.preferred_channel || "in_app";
+              document.getElementById("quietStart").value = s.quiet_hours_start || "";
+              document.getElementById("quietEnd").value = s.quiet_hours_end || "";
+              settingsStatus.textContent = "";
+            })
+            .catch(function () {
+              settingsStatus.textContent = "Network error.";
+            });
+        }
+
+        function loadAlerts() {
+          alertsStatus.textContent = "Loading alerts...";
+          fetch("/api/user/system-alerts", { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                alertsStatus.textContent = (result.data && result.data.message) || "Could not load alerts.";
+                return;
+              }
+              var alerts = result.data.alerts || [];
+              if (!alerts.length) {
+                alertsStatus.textContent = "No alerts right now.";
+                alertsList.innerHTML = "";
+                return;
+              }
+              alertsStatus.textContent = "";
+              alertsList.innerHTML = alerts.map(function (a) {
+                var ts = a.timestamp ? '<p class="admin-field-hint">' + escapeHtml(a.timestamp) + "</p>" : "";
+                var type = (a.type || "alert").toLowerCase();
+                var typeLabel = type === "high_risk" ? "High Risk" : type === "follow_up" ? "Follow-up" : "Announcement";
+                var iconLabel = type === "high_risk" ? "!" : type === "follow_up" ? "F" : "A";
+                return (
+                  '<article class="announcement-item alert-item alert-item--' + escapeHtml(type) + '">' +
+                  '<p class="alert-item-top"><span class="alert-item-title-wrap"><span class="alert-icon" aria-hidden="true">' + escapeHtml(iconLabel) + '</span><strong>' + escapeHtml(a.title || "Alert") + '</strong></span><span class="alert-pill">' + escapeHtml(typeLabel) + "</span></p>" +
+                  "<p class=\"alert-message\">" + escapeHtml(a.message || "") + "</p>" +
+                  ts +
+                  "</article>"
+                );
+              }).join("");
+            })
+            .catch(function () {
+              alertsStatus.textContent = "Network error.";
+            });
+        }
+
+        settingsForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          settingsStatus.textContent = "Saving settings...";
+          var payload = {
+            alert_high_risk: document.getElementById("alertHighRisk").checked,
+            alert_follow_up: document.getElementById("alertFollowUp").checked,
+            alert_announcements: document.getElementById("alertAnnouncements").checked,
+            preferred_channel: document.getElementById("preferredChannel").value,
+            quiet_hours_start: document.getElementById("quietStart").value,
+            quiet_hours_end: document.getElementById("quietEnd").value
+          };
+          fetch("/api/user/notification-settings", {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          })
+            .then(function (res) {
+              return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                settingsStatus.textContent = (result.data && result.data.message) || "Could not save settings.";
+                return;
+              }
+              settingsStatus.textContent = "Settings saved.";
+              loadAlerts();
+            })
+            .catch(function () {
+              settingsStatus.textContent = "Network error.";
+            });
+        });
+
+        document.getElementById("refreshAlertsBtn").addEventListener("click", function () {
+          loadAlerts();
+        });
+
+        loadSettings();
+        loadAlerts();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

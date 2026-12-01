@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Edit patient &mdash; BHW &mdash; HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <span class="user-role-badge">BHW</span>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-bhw-patient-edit">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back">
+          <a href="/bhw/patients">&larr; Back to patient list</a>
+        </p>
+        <h1>Edit patient</h1>
+        <p class="section-intro">
+          Update this resident's details and care group.
+        </p>
+        <p id="editPatientStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <form id="patientForm" class="admin-form card card--admin-form">
+          <input type="hidden" id="fieldId" name="id" />
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldFirst">First name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldFirst" name="first_name" required autocomplete="given-name" />
+            </div>
+            <div>
+              <label for="fieldLast">Last name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldLast" name="last_name" required autocomplete="family-name" />
+            </div>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldDob">Date of birth</label>
+              <input type="date" id="fieldDob" name="date_of_birth" />
+            </div>
+            <div>
+              <label for="fieldAge">Age</label>
+              <input type="number" id="fieldAge" name="age" min="0" max="150" />
+            </div>
+          </div>
+          <p class="admin-field-hint">Date of birth and age are used for the patient's care group.</p>
+
+          <div>
+            <label for="fieldSex">Sex</label>
+            <select id="fieldSex" name="sex">
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="fieldCareGroup">Care group</label>
+            <select id="fieldCareGroup" name="care_group">
+              <option value="child">Child</option>
+              <option value="maternal">Maternal</option>
+              <option value="senior">Senior</option>
+              <option value="adult" selected>Adult</option>
+            </select>
+            <p class="admin-field-hint">
+              Used for reports (e.g. child health, maternal care, senior focus).
+            </p>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldPhone">Phone</label>
+              <input type="tel" id="fieldPhone" name="phone" autocomplete="tel" />
+            </div>
+            <div>
+              <label for="fieldEmail">Email</label>
+              <input type="email" id="fieldEmail" name="email" autocomplete="email" />
+            </div>
+          </div>
+
+          <div>
+            <label for="fieldAddress">Address</label>
+            <input type="text" id="fieldAddress" name="address_line" autocomplete="street-address" />
+          </div>
+
+          <div>
+            <label for="fieldBarangay">Barangay</label>
+            <input type="text" id="fieldBarangay" name="barangay" />
+          </div>
+
+          <div>
+            <label for="fieldNotes">Notes</label>
+            <textarea id="fieldNotes" name="notes" rows="4"></textarea>
+          </div>
+
+          <div class="admin-form-actions">
+            <button type="submit" class="btn-primary">Save profile</button>
+            <button type="button" id="deletePatientBtn" class="btn-secondary">Delete patient</button>
+            <a href="" id="openMonitoringBtn" class="btn-secondary">Open Monitoring</a>
+            <a href="/bhw/patients" class="btn-secondary">Back to list</a>
+          </div>
+        </form>
+
+        <section class="card card--admin-form visit-logs-card" id="recentMonitoringCard">
+          <h2>Recent Monitoring Visits</h2>
+          <p class="visit-logs-intro">Latest care-group monitoring entries for this patient.</p>
+          <p id="recentMonitoringStatus" class="admin-status" role="status" aria-live="polite"></p>
+          <ul id="recentMonitoringList" class="monitoring-summary-list"></ul>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+.</p>
+    </footer>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts[parts.length - 1];
+        var statusEl = document.getElementById("editPatientStatus");
+        var form = document.getElementById("patientForm");
+        var openMonitoringBtn = document.getElementById("openMonitoringBtn");
+        var careGroupSelect = document.getElementById("fieldCareGroup");
+        var recentMonitoringStatus = document.getElementById("recentMonitoringStatus");
+        var recentMonitoringList = document.getElementById("recentMonitoringList");
+        var recentMonitoringCard = document.getElementById("recentMonitoringCard");
+        var deletePatientBtn = document.getElementById("deletePatientBtn");
+
+        var MONITORING_SEGMENTS = {
+          child: "child",
+          maternal: "maternal",
+          senior: "senior",
+          elderly: "senior",
+          adult: "adult",
+          general: "adult",
+        };
+        var MONITORING_LABELS = {
+          child: "Child",
+          maternal: "Maternal",
+          senior: "Senior",
+          elderly: "Senior",
+          adult: "Adult",
+          general: "Adult",
+        };
+
+        function monitoringInfo(category) {
+          var key = String(category || "adult").toLowerCase();
+          return {
+            segment: MONITORING_SEGMENTS[key] || "adult",
+            label: MONITORING_LABELS[key] || "Adult",
+          };
+        }
+
+        function updateMonitoringButton(category) {
+          var info = monitoringInfo(category);
+          openMonitoringBtn.href =
+            "/bhw/patients/" + encodeURIComponent(patientId) + "/monitoring/" + info.segment;
+          openMonitoringBtn.textContent = "Open " + info.label + " Monitoring";
+        }
+
+        function escapeHtml(value) {
+          return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function normalizeNotesText(text) {
+          return String(text == null ? "" : text)
+            .replace(/\\r\\n/g, "\n")
+            .replace(/\\r/g, "\n")
+            .replace(/\\n/g, "\n")
+            .replace(/\r\n?/g, "\n");
+        }
+
+        function formatVisitDate(value) {
+          if (!value) return "—";
+          var d = new Date(String(value).replace(" ", "T"));
+          if (isNaN(d.getTime())) return String(value);
+          return d.toLocaleString();
+        }
+
+        function summarizeVisit(visit) {
+          var note = normalizeNotesText(visit.notes).trim();
+          if (note) {
+            var lines = note.split(/\r?\n/).map(function (line) {
+              return line.trim();
+            }).filter(Boolean);
+            for (var i = 0; i < lines.length; i++) {
+              var line = lines[i];
+              if (/^(ai-assisted|ai-generated|automated categorization)/i.test(line)) break;
+              if (/^[a-z ]+monitoring$/i.test(line)) continue;
+              var cleaned = line.replace(/^[-*]\s*/, "");
+              if (cleaned) return truncateSummary(cleaned);
+            }
+          }
+          return truncateSummary(normalizeNotesText(visit.chief_complaint).trim());
+        }
+
+        function truncateSummary(value) {
+          if (value.length > 160) return value.slice(0, 157) + "...";
+          return value;
+        }
+
+        function loadRecentMonitoring() {
+          recentMonitoringStatus.textContent = "Loading recent visits...";
+          recentMonitoringList.innerHTML = "";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId) + "/visits?limit=50", {
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                recentMonitoringStatus.textContent =
+                  (result.data && result.data.message) || "Could not load recent visits.";
+                return;
+              }
+              var visits = (result.data.visits || []).filter(function (visit) {
+                return /monitoring/i.test(String(visit.visit_type || ""));
+              }).slice(0, 5);
+              if (!visits.length) {
+                recentMonitoringStatus.textContent = "No monitoring visits recorded yet.";
+                return;
+              }
+              recentMonitoringStatus.textContent = "";
+              recentMonitoringList.innerHTML = visits.map(function (visit) {
+                var summary = summarizeVisit(visit);
+                return '<li class="monitoring-summary-item">' +
+                  '<div class="monitoring-summary-head">' +
+                    '<span class="monitoring-summary-type">' +
+                      escapeHtml(visit.visit_type || "Monitoring") +
+                    "</span>" +
+                    '<time class="monitoring-summary-date">' +
+                      escapeHtml(formatVisitDate(visit.visited_at)) +
+                    "</time>" +
+                  "</div>" +
+                  (summary
+                    ? '<p class="monitoring-summary-note">' + escapeHtml(summary) + "</p>"
+                    : "") +
+                  (visit.recorded_by
+                    ? '<p class="monitoring-summary-meta">Recorded by ' +
+                      escapeHtml(visit.recorded_by) + "</p>"
+                    : "") +
+                "</li>";
+              }).join("");
+            })
+            .catch(function () {
+              recentMonitoringStatus.textContent = "Network error while loading recent visits.";
+            });
+        }
+
+        careGroupSelect.addEventListener("change", function () {
+          updateMonitoringButton(careGroupSelect.value);
+        });
+        updateMonitoringButton(careGroupSelect.value);
+
+        function load() {
+          statusEl.textContent = "Loading...";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), {
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (result.status === 404 || !result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not load this patient.";
+                form.hidden = true;
+                recentMonitoringCard.hidden = true;
+                return;
+              }
+              var p = result.data.patient;
+              document.getElementById("fieldId").value = p.id;
+              document.getElementById("fieldFirst").value = p.first_name || "";
+              document.getElementById("fieldLast").value = p.last_name || "";
+              document.getElementById("fieldDob").value = p.date_of_birth || "";
+              document.getElementById("fieldAge").value =
+                p.age !== null && p.age !== undefined ? p.age : "";
+              document.getElementById("fieldSex").value = p.sex || "unknown";
+              var careGroup = (p.patient_category || "adult").toLowerCase();
+              document.getElementById("fieldCareGroup").value =
+                careGroup === "elderly" ? "senior" : careGroup;
+              updateMonitoringButton(careGroup);
+              document.getElementById("fieldPhone").value = p.phone || "";
+              document.getElementById("fieldEmail").value = p.email || "";
+              document.getElementById("fieldAddress").value = p.address_line || "";
+              document.getElementById("fieldBarangay").value = p.barangay || "";
+              document.getElementById("fieldNotes").value = p.notes || "";
+              statusEl.textContent = "";
+              loadRecentMonitoring();
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+              form.hidden = true;
+              recentMonitoringCard.hidden = true;
+            });
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          statusEl.textContent = "Saving...";
+          var payload = {
+            first_name: document.getElementById("fieldFirst").value.trim(),
+            last_name: document.getElementById("fieldLast").value.trim(),
+            date_of_birth: document.getElementById("fieldDob").value.trim(),
+            age: document.getElementById("fieldAge").value.trim(),
+            sex: document.getElementById("fieldSex").value,
+            care_group: document.getElementById("fieldCareGroup").value,
+            phone: document.getElementById("fieldPhone").value.trim(),
+            email: document.getElementById("fieldEmail").value.trim(),
+            address_line: document.getElementById("fieldAddress").value.trim(),
+            barangay: document.getElementById("fieldBarangay").value.trim(),
+            notes: document.getElementById("fieldNotes").value.trim(),
+          };
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not save.";
+                return;
+              }
+              window.location.href = "/bhw/patients?updated=1";
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+
+        deletePatientBtn.addEventListener("click", function () {
+          var patientName = (
+            document.getElementById("fieldFirst").value.trim() +
+            " " +
+            document.getElementById("fieldLast").value.trim()
+          ).trim() || "this patient";
+          if (!window.confirm("Delete " + patientName + "? This action cannot be undone.")) return;
+          statusEl.textContent = "Deleting patient...";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), {
+            method: "DELETE",
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not delete patient.";
+                return;
+              }
+              window.location.href = "/bhw/patients?deleted=1";
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+
+        if (!patientId || !/^\d+$/.test(patientId)) {
+          statusEl.textContent = "Invalid patient link.";
+          form.hidden = true;
+          recentMonitoringCard.hidden = true;
+        } else {
+          load();
+        }
+      })();
+    </script>
+    <script src="/static/app-shell.js" defer></script>
+  </body>
+</html>

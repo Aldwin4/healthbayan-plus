@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Visit logs — Admin — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-admin-patient-visits">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back">
+          <a href="" id="backToEditLink">&larr; Back to edit patient</a>
+        </p>
+        <h1>Visit logs</h1>
+        <p id="visitPatientLabel" class="section-intro">Loading patient details…</p>
+        <div
+          id="visitFlash"
+          class="admin-flash-banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+        <p id="visitLogsStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <section class="card card--admin-form visit-logs-card">
+          <div class="admin-table-wrap">
+            <table class="admin-table visit-logs-table" aria-label="Patient visit logs">
+              <thead>
+                <tr>
+                  <th scope="col">Visit date</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Chief complaint</th>
+                  <th scope="col">Notes</th>
+                  <th scope="col">Recorded by</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="visitLogsTableBody">
+                <tr class="admin-table-placeholder">
+                  <td colspan="6">Loading…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="visit-logs-form-title" id="visitFormHeading">Add visit</h3>
+          <form id="visitLogForm" class="admin-form admin-form--visit">
+            <input type="hidden" id="visitEditId" value="" />
+            <div class="register-name-row">
+              <div>
+                <label for="visitVisitedAt">Date &amp; time</label>
+                <input type="datetime-local" id="visitVisitedAt" required />
+              </div>
+              <div>
+                <label for="visitType">Visit type</label>
+                <input
+                  type="text"
+                  id="visitType"
+                  placeholder="e.g. consultation, follow-up"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+            <div>
+              <label for="visitComplaint">Chief complaint</label>
+              <input type="text" id="visitComplaint" placeholder="Reason for visit" />
+            </div>
+            <div>
+              <label for="visitNotes">Clinical / visit notes</label>
+              <textarea id="visitNotes" rows="3"></textarea>
+            </div>
+            <div class="admin-form-actions">
+              <button type="submit" class="btn-primary" id="visitSubmitBtn">Add visit</button>
+              <button type="button" class="btn-secondary" id="visitCancelEditBtn" hidden>
+                Cancel edit
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts.length >= 4 ? parts[2] : "";
+        var statusEl = document.getElementById("visitLogsStatus");
+        var flashEl = document.getElementById("visitFlash");
+        var patientLabel = document.getElementById("visitPatientLabel");
+        var backToEditLink = document.getElementById("backToEditLink");
+        var visitLogsBody = document.getElementById("visitLogsTableBody");
+        var visitLogForm = document.getElementById("visitLogForm");
+        var visitEditIdEl = document.getElementById("visitEditId");
+        var visitFormHeading = document.getElementById("visitFormHeading");
+        var visitSubmitBtn = document.getElementById("visitSubmitBtn");
+        var visitCancelEditBtn = document.getElementById("visitCancelEditBtn");
+
+        backToEditLink.href = "/admin/patients/" + encodeURIComponent(patientId);
+
+        function localDatetimeNowForInput() {
+          var d = new Date();
+          d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+          return d.toISOString().slice(0, 16);
+        }
+
+        function toDatetimeLocalValue(serverStr) {
+          if (!serverStr) return "";
+          return String(serverStr).replace(" ", "T").slice(0, 16);
+        }
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function normalizeNotesText(text) {
+          return String(text == null ? "" : text)
+            .replace(/\\r\\n/g, "\n")
+            .replace(/\\r/g, "\n")
+            .replace(/\\n/g, "\n")
+            .replace(/\r\n?/g, "\n");
+        }
+
+        function resetVisitFormForNew() {
+          visitEditIdEl.value = "";
+          document.getElementById("visitVisitedAt").value = localDatetimeNowForInput();
+          document.getElementById("visitType").value = "";
+          document.getElementById("visitComplaint").value = "";
+          document.getElementById("visitNotes").value = "";
+          visitFormHeading.textContent = "Add visit";
+          visitSubmitBtn.textContent = "Add visit";
+          visitCancelEditBtn.hidden = true;
+        }
+
+        function showFlash(message) {
+          if (!flashEl) return;
+          flashEl.hidden = false;
+          flashEl.textContent = message;
+        }
+
+        function beginEditVisit(v) {
+          visitEditIdEl.value = String(v.id);
+          document.getElementById("visitVisitedAt").value = toDatetimeLocalValue(v.visited_at);
+          document.getElementById("visitType").value = v.visit_type || "";
+          document.getElementById("visitComplaint").value = normalizeNotesText(v.chief_complaint);
+          document.getElementById("visitNotes").value = normalizeNotesText(v.notes);
+          visitFormHeading.textContent = "Edit visit";
+          visitSubmitBtn.textContent = "Save visit";
+          visitCancelEditBtn.hidden = false;
+          visitLogForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+
+        function loadVisits() {
+          statusEl.textContent = "Loading visits…";
+          visitLogsBody.innerHTML =
+            '<tr class="admin-table-placeholder"><td colspan="6">Loading…</td></tr>';
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId) + "/visits?limit=200", {
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not load visit logs.";
+                visitLogsBody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="6">—</td></tr>';
+                return;
+              }
+              statusEl.textContent = "";
+              var visits = result.data.visits || [];
+              if (visits.length === 0) {
+                visitLogsBody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="6">No visits logged yet.</td></tr>';
+                return;
+              }
+              visitLogsBody.innerHTML = visits
+                .map(function (v) {
+                  var dt = v.visited_at ? escapeHtml(v.visited_at) : "—";
+                  var typ = v.visit_type ? escapeHtml(v.visit_type) : "—";
+                  var comp = v.chief_complaint
+                    ? '<span class="cell-clip cell-clip--wide" title="' +
+                      escapeHtml(normalizeNotesText(v.chief_complaint)) +
+                      '">' +
+                      escapeHtml(normalizeNotesText(v.chief_complaint)) +
+                      "</span>"
+                    : "—";
+                  var n = v.notes
+                    ? '<span class="cell-multiline" title="' +
+                      escapeHtml(normalizeNotesText(v.notes)) +
+                      '">' +
+                      escapeHtml(normalizeNotesText(v.notes)) +
+                      "</span>"
+                    : "—";
+                  var rec = v.recorded_by ? escapeHtml(v.recorded_by) : "—";
+                  var id = String(v.id);
+                  return (
+                    "<tr>" +
+                    "<td>" +
+                    dt +
+                    "</td>" +
+                    "<td>" +
+                    typ +
+                    "</td>" +
+                    "<td>" +
+                    comp +
+                    "</td>" +
+                    "<td>" +
+                    n +
+                    "</td>" +
+                    "<td>" +
+                    rec +
+                    "</td>" +
+                    "<td>" +
+                    '<button type="button" class="btn-secondary btn-sm visit-edit-btn" data-visit-id="' +
+                    escapeHtml(id) +
+                    '">Edit</button> ' +
+                    '<button type="button" class="btn-secondary btn-sm visit-delete-btn" data-visit-id="' +
+                    escapeHtml(id) +
+                    '">Delete</button>' +
+                    "</td>" +
+                    "</tr>"
+                  );
+                })
+                .join("");
+
+              visitLogsBody.querySelectorAll(".visit-edit-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  var vid = btn.getAttribute("data-visit-id");
+                  var found = visits.find(function (x) {
+                    return String(x.id) === String(vid);
+                  });
+                  if (found) beginEditVisit(found);
+                });
+              });
+
+              visitLogsBody.querySelectorAll(".visit-delete-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  var vid = btn.getAttribute("data-visit-id");
+                  if (!window.confirm("Delete this visit log?")) return;
+                  statusEl.textContent = "Deleting…";
+                  fetch(
+                    "/api/admin/patients/" +
+                      encodeURIComponent(patientId) +
+                      "/visits/" +
+                      encodeURIComponent(vid),
+                    { method: "DELETE", credentials: "same-origin" }
+                  )
+                    .then(function (res) {
+                      return res.json().then(function (data) {
+                        return { ok: res.ok, data: data };
+                      });
+                    })
+                    .then(function (r) {
+                      if (!r.ok || r.data.status !== "ok") {
+                        statusEl.textContent = (r.data && r.data.message) || "Could not delete.";
+                        return;
+                      }
+                      resetVisitFormForNew();
+                      showFlash("Visit log deleted successfully.");
+                      loadVisits();
+                    })
+                    .catch(function () {
+                      statusEl.textContent = "Network error.";
+                    });
+                });
+              });
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+              visitLogsBody.innerHTML =
+                '<tr class="admin-table-placeholder"><td colspan="6">—</td></tr>';
+            });
+        }
+
+        visitLogForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var editId = visitEditIdEl.value.trim();
+          var payload = {
+            visited_at: document.getElementById("visitVisitedAt").value,
+            visit_type: document.getElementById("visitType").value.trim(),
+            chief_complaint: document.getElementById("visitComplaint").value.trim(),
+            notes: document.getElementById("visitNotes").value.trim(),
+          };
+          statusEl.textContent = editId ? "Saving visit…" : "Adding visit…";
+          var url =
+            "/api/admin/patients/" + encodeURIComponent(patientId) + "/visits" +
+            (editId ? "/" + encodeURIComponent(editId) : "");
+          var method = editId ? "PUT" : "POST";
+          fetch(url, {
+            method: method,
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not save visit.";
+                return;
+              }
+              showFlash(editId ? "Visit updated successfully." : "Visit added successfully.");
+              statusEl.textContent = "";
+              resetVisitFormForNew();
+              loadVisits();
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+
+        visitCancelEditBtn.addEventListener("click", function () {
+          resetVisitFormForNew();
+          statusEl.textContent = "";
+        });
+
+        function loadPatientLabel() {
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId), {
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                patientLabel.textContent =
+                  (result.data && result.data.message) || "Could not load patient details.";
+                return;
+              }
+              var p = result.data.patient || {};
+              var fullName = [p.first_name || "", p.last_name || ""].join(" ").trim();
+              patientLabel.textContent = fullName
+                ? "Patient: " + fullName + " (ID " + p.id + ")"
+                : "Patient ID: " + p.id;
+            })
+            .catch(function () {
+              patientLabel.textContent = "";
+            });
+        }
+
+        if (!patientId || !/^\d+$/.test(patientId)) {
+          statusEl.textContent = "Invalid patient link.";
+          patientLabel.textContent = "Please return to the patient list and open a valid record.";
+          visitLogForm.hidden = true;
+        } else {
+          loadPatientLabel();
+          resetVisitFormForNew();
+          loadVisits();
+        }
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

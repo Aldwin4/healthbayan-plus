@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BHW Adult Monitoring — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <a class="nav-admin-link" href="/homepage">Dashboard</a>
+      </nav>
+    </header>
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back"><a id="backLink" href="">&larr; Back to patient</a></p>
+        <h1>Adult Monitoring</h1>
+        <p id="patientLabel" class="section-intro">Loading patient details...</p>
+        <p id="statusEl" class="admin-status" role="status" aria-live="polite"></p>
+        <form id="form" class="admin-form card card--admin-form">
+          <h3>Vital Signs</h3>
+          <div class="register-name-row">
+            <div><label for="bpSystolic">BP systolic</label><input id="bpSystolic" type="number" min="50" max="260" required /></div>
+            <div><label for="bpDiastolic">BP diastolic</label><input id="bpDiastolic" type="number" min="30" max="180" required /></div>
+          </div>
+          <div class="register-name-row">
+            <div><label for="heartRate">Heart rate (bpm)</label><input id="heartRate" type="number" min="20" max="220" required /></div>
+            <div><label for="temperatureC">Temperature (C)</label><input id="temperatureC" type="number" min="30" max="44" step="0.1" /></div>
+          </div>
+          <div class="register-name-row">
+            <div><label for="weightKg">Weight (kg)</label><input id="weightKg" type="number" min="0" step="0.1" /></div>
+            <div><label for="heightCm">Height (cm)</label><input id="heightCm" type="number" min="0" step="0.1" /></div>
+          </div>
+          <div><label for="notes">Clinical notes</label><textarea id="notes" rows="3"></textarea></div>
+          <div class="admin-form-actions"><button type="submit" class="btn-primary">Save adult monitoring</button></div>
+        </form>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts.length >= 4 ? parts[2] : "";
+        var statusEl = document.getElementById("statusEl");
+        var patientLabel = document.getElementById("patientLabel");
+        var form = document.getElementById("form");
+        document.getElementById("backLink").href =
+          "/bhw/patients/" + encodeURIComponent(patientId);
+        history.pushState({ page: "bhw_adult_monitoring" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          window.location.href = "/bhw/patients/" + encodeURIComponent(patientId);
+        });
+
+        function fieldValue(id) {
+          var el = document.getElementById(id);
+          return el ? String(el.value || "").trim() : "";
+        }
+
+        function loadPatient() {
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), { credentials: "same-origin" })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") {
+                patientLabel.textContent = (result.data && result.data.message) || "Could not load patient details.";
+                return;
+              }
+              var p = result.data.patient || {};
+              patientLabel.textContent =
+                "Patient: " + [p.first_name, p.last_name].join(" ").trim() + " (ID " + p.id + ")";
+            })
+            .catch(function () {
+              patientLabel.textContent = "Network error while loading patient details.";
+            });
+        }
+
+        function buildAdultNotes() {
+          var bpSys = fieldValue("bpSystolic");
+          var bpDia = fieldValue("bpDiastolic");
+          var hr = fieldValue("heartRate");
+          var temp = fieldValue("temperatureC");
+          var weight = fieldValue("weightKg");
+          var height = fieldValue("heightCm");
+          var userNotes = fieldValue("notes");
+          return [
+            "Adult Monitoring",
+            "- BP: " + (bpSys || "n/a") + "/" + (bpDia || "n/a") + " mmHg",
+            "- Heart rate: " + (hr || "n/a") + " bpm",
+            "- Temperature: " + (temp || "n/a") + " C",
+            "- Weight: " + (weight || "n/a") + " kg",
+            "- Height: " + (height || "n/a") + " cm",
+            "- Notes: " + (userNotes || "n/a")
+          ].join("\n");
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var notes = buildAdultNotes();
+          statusEl.textContent = "Saving...";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId) + "/visits", {
+            method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ visit_type: "adult monitoring", chief_complaint: "Routine adult monitoring", notes: notes })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent = (result.data && result.data.message) || "Could not save.";
+                return;
+              }
+              statusEl.textContent = "Saved successfully. Opening monitoring records...";
+              var saved = result.data.id ? "&saved=" + encodeURIComponent(result.data.id) : "";
+              window.location.href = "/bhw/monitoring-records?created=1" + saved;
+            })
+            .catch(function () { statusEl.textContent = "Network error."; });
+        });
+
+        if (!patientId || !/^\d+$/.test(patientId)) {
+          statusEl.textContent = "Invalid patient link.";
+          form.hidden = true;
+        } else {
+          loadPatient();
+        }
+      })();
+    </script>
+    <script src="/static/app-shell.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Add patient — Admin — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-admin-patient-new">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back">
+          <a href="/admin/patients">&larr; Back to patient list</a>
+        </p>
+        <h1>Add a patient</h1>
+        <p class="section-intro">
+          Fill in what you know. Only the first and last name are required — you
+          can add the rest later.
+        </p>
+        <p id="newPatientStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <form id="patientForm" class="admin-form card card--admin-form">
+          <div class="register-name-row">
+            <div>
+              <label for="fieldFirst">First name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldFirst" name="first_name" required autocomplete="given-name" />
+            </div>
+            <div>
+              <label for="fieldLast">Last name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldLast" name="last_name" required autocomplete="family-name" />
+            </div>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldDob">Date of birth</label>
+              <input type="date" id="fieldDob" name="date_of_birth" />
+            </div>
+            <div>
+              <label for="fieldAge">Age</label>
+              <input type="number" id="fieldAge" name="age" min="0" max="150" />
+            </div>
+          </div>
+          <p class="admin-field-hint">Date of birth and age are used for the patient's care group.</p>
+
+          <div>
+            <label for="fieldSex">Sex</label>
+            <select id="fieldSex" name="sex">
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="fieldCareGroup">Care group</label>
+            <select id="fieldCareGroup" name="care_group">
+              <option value="child">Child</option>
+              <option value="maternal">Maternal</option>
+              <option value="senior">Senior</option>
+              <option value="adult" selected>Adult</option>
+            </select>
+            <p class="admin-field-hint">
+              Used for reports (e.g. child health, maternal care, senior focus).
+            </p>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldPhone">Phone</label>
+              <input type="tel" id="fieldPhone" name="phone" autocomplete="tel" />
+            </div>
+            <div>
+              <label for="fieldEmail">Email</label>
+              <input type="email" id="fieldEmail" name="email" autocomplete="email" />
+            </div>
+          </div>
+
+          <div>
+            <label for="fieldAddress">Address</label>
+            <input type="text" id="fieldAddress" name="address_line" autocomplete="street-address" />
+          </div>
+
+          <div>
+            <label for="fieldBarangay">Barangay</label>
+            <input type="text" id="fieldBarangay" name="barangay" />
+          </div>
+
+          <div>
+            <label for="fieldNotes">Notes</label>
+            <textarea id="fieldNotes" name="notes" rows="4"></textarea>
+          </div>
+
+          <div class="admin-form-actions">
+            <button type="submit" class="btn-primary">Create patient</button>
+            <a href="/admin/patients" class="btn-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <div
+      id="homeMenuBackdrop"
+      class="home-menu-backdrop"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div class="home-menu-dock">
+      <div
+        id="homeMenuPanel"
+        class="home-menu-panel"
+        role="dialog"
+        aria-label="Account menu"
+        hidden
+      >
+        <div class="home-menu-user">
+          <p class="home-menu-user-label">Signed in as admin</p>
+          <p id="menuAdminUser" class="home-menu-user-email">Loading...</p>
+        </div>
+        <a href="/admin/logout" class="home-menu-logout">Log out</a>
+      </div>
+      <button
+        type="button"
+        id="homeMenuBtn"
+        class="home-hamburger-btn"
+        aria-expanded="false"
+        aria-controls="homeMenuPanel"
+        aria-label="Open menu"
+      >
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var statusEl = document.getElementById("newPatientStatus");
+        var form = document.getElementById("patientForm");
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          statusEl.textContent = "Saving…";
+          var payload = {
+            first_name: document.getElementById("fieldFirst").value.trim(),
+            last_name: document.getElementById("fieldLast").value.trim(),
+            date_of_birth: document.getElementById("fieldDob").value.trim(),
+            age: document.getElementById("fieldAge").value.trim(),
+            sex: document.getElementById("fieldSex").value,
+            care_group: document.getElementById("fieldCareGroup").value,
+            phone: document.getElementById("fieldPhone").value.trim(),
+            email: document.getElementById("fieldEmail").value.trim(),
+            address_line: document.getElementById("fieldAddress").value.trim(),
+            barangay: document.getElementById("fieldBarangay").value.trim(),
+            notes: document.getElementById("fieldNotes").value.trim(),
+          };
+          fetch("/api/admin/patients", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not create patient.";
+                return;
+              }
+              var newId = result.data.id;
+              var okMsg =
+                (result.data && result.data.message) || "Patient added successfully.";
+              statusEl.textContent = okMsg;
+              var dest = newId
+                ? "/admin/patients/" + encodeURIComponent(newId) + "?created=1"
+                : "/admin/patients";
+              setTimeout(function () {
+                window.location.href = dest;
+              }, 650);
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+      })();
+
+      (function () {
+        history.pushState({ page: "admin_patient_new" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          history.pushState({ page: "admin_patient_new" }, "", window.location.href);
+        });
+
+        var btn = document.getElementById("homeMenuBtn");
+        var panel = document.getElementById("homeMenuPanel");
+        var backdrop = document.getElementById("homeMenuBackdrop");
+        var menuAdminUser = document.getElementById("menuAdminUser");
+
+        fetch("/api/auth/status", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.admin_logged_in && data.admin_email) {
+              menuAdminUser.textContent = data.admin_email;
+            } else {
+              menuAdminUser.textContent = "Administrator";
+            }
+          })
+          .catch(function () {
+            menuAdminUser.textContent = "Administrator";
+          });
+
+        function openMenu() {
+          panel.hidden = false;
+          backdrop.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Close menu");
+          btn.classList.add("is-open");
+        }
+
+        function closeMenu() {
+          panel.hidden = true;
+          backdrop.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          btn.setAttribute("aria-label", "Open menu");
+          btn.classList.remove("is-open");
+        }
+
+        function toggleMenu() {
+          if (panel.hidden) openMenu();
+          else closeMenu();
+        }
+
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleMenu();
+        });
+
+        backdrop.addEventListener("click", closeMenu);
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !panel.hidden) closeMenu();
+        });
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

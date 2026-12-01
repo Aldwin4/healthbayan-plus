@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BHW Maternal Monitoring — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <a class="nav-admin-link" href="/homepage">Dashboard</a>
+      </nav>
+    </header>
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back"><a id="backLink" href="">&larr; Back to homepage</a></p>
+        <h1>Maternal Monitoring</h1>
+        <p id="patientLabel" class="section-intro">Loading patient details...</p>
+        <p id="statusEl" class="admin-status"></p>
+        <p id="aiStatusEl" class="admin-status"></p>
+        <form id="form" class="admin-form card card--admin-form">
+          <h3>Vitals &amp; Pregnancy Timeline</h3>
+          <div class="register-name-row">
+            <div><label for="bpSystolic">BP systolic</label><input id="bpSystolic" type="number" min="50" max="260" required /></div>
+            <div><label for="bpDiastolic">BP diastolic</label><input id="bpDiastolic" type="number" min="30" max="180" required /></div>
+          </div>
+          <div class="register-name-row">
+            <div><label for="weightGain">Weight gain (kg)</label><input id="weightGain" type="number" min="-10" max="60" step="0.1" /></div>
+            <div><label for="fetalHeartRate">Fetal heart rate (bpm)</label><input id="fetalHeartRate" type="number" min="60" max="220" /></div>
+          </div>
+          <div class="register-name-row">
+            <div><label for="gaWeeks">Gestational age (weeks)</label><input id="gaWeeks" type="number" min="1" max="45" required /></div>
+            <div><label for="eddDate">Expected delivery date (EDD)</label><input id="eddDate" type="date" /></div>
+          </div>
+          <div><label for="notes">Maternal notes</label><textarea id="notes" rows="3"></textarea></div>
+          <div class="admin-form-actions">
+            <button id="aiAssistBtn" type="button" class="btn-secondary">Generate AI support</button>
+          </div>
+          <div id="aiOutput" class="admin-field-hint" hidden>
+            <p><strong>AI Status:</strong> <span id="aiCategory">—</span></p>
+            <p><strong>Screening Questions:</strong></p>
+            <ul id="aiQuestions"></ul>
+            <p><strong>Recommendations:</strong></p>
+            <ul id="aiRecommendations"></ul>
+          </div>
+          <div class="admin-form-actions"><button type="submit" class="btn-primary">Save maternal monitoring</button></div>
+        </form>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts.length >= 4 ? parts[2] : "";
+        var statusEl = document.getElementById("statusEl");
+        var aiStatusEl = document.getElementById("aiStatusEl");
+        var patientLabel = document.getElementById("patientLabel");
+        var form = document.getElementById("form");
+        var aiAssistBtn = document.getElementById("aiAssistBtn");
+        var aiOutput = document.getElementById("aiOutput");
+        var aiCategory = document.getElementById("aiCategory");
+        var aiQuestions = document.getElementById("aiQuestions");
+        var aiRecommendations = document.getElementById("aiRecommendations");
+        var currentPatientName = "";
+        var aiData = null;
+        document.getElementById("backLink").href = "/homepage";
+        history.pushState({ page: "bhw_maternal_monitoring" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          window.location.href = "/homepage";
+        });
+        function loadPatient() {
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), { credentials: "same-origin" })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") { patientLabel.textContent = "Could not load patient details."; return; }
+              var p = result.data.patient || {};
+              currentPatientName = [p.first_name, p.last_name].join(" ").trim();
+              patientLabel.textContent = "Patient: " + [p.first_name, p.last_name].join(" ") + " (ID " + p.id + ")";
+            });
+        }
+        function escapeHtml(value) {
+          return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function fieldValue(id) {
+          var el = document.getElementById(id);
+          return el ? String(el.value || "").trim() : "";
+        }
+
+        function extractUserNotes(text) {
+          var s = String(text || "").replace(/\\n/g, "\n");
+          var cut = s.search(/\n*\s*AI-Assisted Screening Questions:/i);
+          if (cut >= 0) s = s.slice(0, cut);
+          var match = s.match(/-\s*Notes:\s*([^\n]*)/i);
+          if (match) {
+            var value = match[1].trim();
+            return value && value.toLowerCase() !== "n/a" ? value : "";
+          }
+          return s.trim();
+        }
+
+        function parseNumber(value) {
+          var match = String(value || "").match(/-?\d+(\.\d+)?/);
+          return match ? parseFloat(match[0]) : NaN;
+        }
+
+        function categorizeMaternal(bpSys, bpDia, fetalHr) {
+          var level = "normal";
+          var reasons = [];
+          function raise(next, reason) {
+            if (next === "high_risk" || level === "high_risk") level = "high_risk";
+            else if (next === "at_risk" || level === "at_risk") level = "at_risk";
+            if (reason) reasons.push(reason);
+          }
+          var sys = parseNumber(bpSys);
+          var dia = parseNumber(bpDia);
+          if (!isNaN(sys) && !isNaN(dia)) {
+            if (sys >= 160 || dia >= 110) raise("high_risk", "Blood pressure " + bpSys + "/" + bpDia + " mmHg is dangerously high.");
+            else if (sys >= 140 || dia >= 90) raise("at_risk", "Blood pressure " + bpSys + "/" + bpDia + " mmHg is elevated.");
+            else if (sys < 90 || dia < 60) raise("at_risk", "Blood pressure " + bpSys + "/" + bpDia + " mmHg is low.");
+          }
+          var fhr = parseNumber(fetalHr);
+          if (!isNaN(fhr)) {
+            if (fhr < 100 || fhr > 180) raise("high_risk", "Fetal heart rate " + fetalHr + " bpm is outside the safe range.");
+            else if (fhr < 110 || fhr > 160) raise("at_risk", "Fetal heart rate " + fetalHr + " bpm needs closer monitoring.");
+          }
+          return {
+            status: level,
+            reason: reasons.length ? reasons.join(" ") : "Recorded maternal vitals are within expected ranges."
+          };
+        }
+
+        function buildMaternalNotes(ai) {
+          var bpSys = fieldValue("bpSystolic");
+          var bpDia = fieldValue("bpDiastolic");
+          var weightGain = fieldValue("weightGain");
+          var fetalHr = fieldValue("fetalHeartRate");
+          var gaWeeks = fieldValue("gaWeeks");
+          var edd = fieldValue("eddDate");
+          var userNotes = extractUserNotes(document.getElementById("notes").value);
+          var local = categorizeMaternal(bpSys, bpDia, fetalHr);
+          var aiStatus = (ai && ai.patient_status) || {};
+          var status = local.status;
+          var reason = local.reason;
+          if (aiStatus.category === local.status && aiStatus.reason) reason = aiStatus.reason;
+          var questions = (ai && ai.screening_questions) || [];
+          var recommendations = (ai && ai.recommendations) || [];
+          return [
+            "Maternal Monitoring",
+            "- BP: " + (bpSys || "n/a") + "/" + (bpDia || "n/a") + " mmHg",
+            "- Weight gain: " + (weightGain || "n/a") + " kg",
+            "- Fetal heart rate: " + (fetalHr || "n/a") + " bpm",
+            "- Gestational age: " + (gaWeeks || "n/a") + " weeks",
+            "- EDD: " + (edd || "n/a"),
+            "- Notes: " + (userNotes || "n/a"),
+            "",
+            "AI-Assisted Screening Questions:",
+            questions.length ? "- " + questions.join("\n- ") : "- Not generated.",
+            "",
+            "AI-Generated Health Recommendations:",
+            recommendations.length ? "- " + recommendations.join("\n- ") : "- Not generated.",
+            "",
+            "Automated Categorization:",
+            "- Status: " + status,
+            "- Reason: " + reason
+          ].join("\n");
+        }
+
+        aiAssistBtn.addEventListener("click", function () {
+          var bpSys = fieldValue("bpSystolic");
+          var bpDia = fieldValue("bpDiastolic");
+          var weightGain = fieldValue("weightGain");
+          var fetalHr = fieldValue("fetalHeartRate");
+          var gaWeeks = fieldValue("gaWeeks");
+          var edd = fieldValue("eddDate");
+          if (!bpSys && !bpDia && !weightGain && !fetalHr && !gaWeeks) {
+            aiStatusEl.textContent = "Enter at least one maternal vital before generating AI support.";
+            return;
+          }
+          aiStatusEl.textContent = "Generating AI support...";
+          var findings = {
+            care_group: "maternal",
+            bp_systolic: bpSys,
+            bp_diastolic: bpDia,
+            weight_gain_kg: weightGain,
+            fetal_heart_rate_bpm: fetalHr,
+            gestational_age_weeks: gaWeeks,
+            edd: edd
+          };
+          fetch("/api/ai/monitoring-support", {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ module: "maternal", patient_name: currentPatientName, findings: findings })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") {
+                aiData = null;
+                aiStatusEl.textContent = (result.data && result.data.message) || "Could not generate AI support. A local summary was added to Notes.";
+                document.getElementById("notes").value = buildMaternalNotes(null);
+                return;
+              }
+              aiData = result.data;
+              aiOutput.hidden = false;
+              aiCategory.textContent = (aiData.patient_status && aiData.patient_status.category) || categorizeMaternal(bpSys, bpDia, fetalHr).status;
+              aiQuestions.innerHTML = (aiData.screening_questions || []).map(function (q) { return "<li>" + escapeHtml(q) + "</li>"; }).join("");
+              aiRecommendations.innerHTML = (aiData.recommendations || []).map(function (r) { return "<li>" + escapeHtml(r) + "</li>"; }).join("");
+              document.getElementById("notes").value = buildMaternalNotes(aiData);
+              aiStatusEl.textContent = "AI support generated and added to Notes.";
+            })
+            .catch(function () {
+              aiData = null;
+              aiStatusEl.textContent = "Network error while generating AI support. A local summary was added to Notes.";
+              document.getElementById("notes").value = buildMaternalNotes(null);
+            });
+        });
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var notes = buildMaternalNotes(aiData);
+          statusEl.textContent = "Saving...";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId) + "/visits", {
+            method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ visit_type: "maternal monitoring", chief_complaint: "Routine maternal monitoring", notes: notes })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") { statusEl.textContent = (result.data && result.data.message) || "Could not save."; return; }
+              statusEl.textContent = "Saved successfully. Opening monitoring records...";
+              var saved = result.data.id ? "&saved=" + encodeURIComponent(result.data.id) : "";
+              window.location.href = "/bhw/monitoring-records?created=1" + saved;
+            })
+            .catch(function () { statusEl.textContent = "Network error."; });
+        });
+        loadPatient();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

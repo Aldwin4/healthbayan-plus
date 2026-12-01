@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BHW Elderly Monitoring — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <a class="nav-admin-link" href="/homepage">Dashboard</a>
+      </nav>
+    </header>
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back"><a id="backLink" href="">&larr; Back to homepage</a></p>
+        <h1>Elderly Monitoring</h1>
+        <p id="patientLabel" class="section-intro">Loading patient details...</p>
+        <p id="statusEl" class="admin-status"></p>
+        <p id="aiStatusEl" class="admin-status"></p>
+        <form id="form" class="admin-form card card--admin-form">
+          <h3>BP, Heart Rate, Glucose</h3>
+          <div class="register-name-row">
+            <div><label for="bpSystolic">BP systolic</label><input id="bpSystolic" type="number" min="50" max="260" required /></div>
+            <div><label for="bpDiastolic">BP diastolic</label><input id="bpDiastolic" type="number" min="30" max="180" required /></div>
+          </div>
+          <div class="register-name-row">
+            <div><label for="heartRate">Heart rate (bpm)</label><input id="heartRate" type="number" min="20" max="220" required /></div>
+            <div><label for="glucose">Glucose (mg/dL)</label><input id="glucose" type="number" min="20" max="800" required /></div>
+          </div>
+          <div><label for="notes">Clinical notes</label><textarea id="notes" rows="3"></textarea></div>
+          <div class="admin-form-actions">
+            <button id="aiAssistBtn" type="button" class="btn-secondary">Generate AI support</button>
+          </div>
+          <div id="aiOutput" class="admin-field-hint" hidden>
+            <p><strong>AI Status:</strong> <span id="aiCategory">—</span></p>
+            <p><strong>Screening Questions:</strong></p>
+            <ul id="aiQuestions"></ul>
+            <p><strong>Recommendations:</strong></p>
+            <ul id="aiRecommendations"></ul>
+          </div>
+          <div class="admin-form-actions"><button type="submit" class="btn-primary">Save elderly monitoring</button></div>
+        </form>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts.length >= 4 ? parts[2] : "";
+        var statusEl = document.getElementById("statusEl");
+        var aiStatusEl = document.getElementById("aiStatusEl");
+        var patientLabel = document.getElementById("patientLabel");
+        var form = document.getElementById("form");
+        var aiAssistBtn = document.getElementById("aiAssistBtn");
+        var aiOutput = document.getElementById("aiOutput");
+        var aiCategory = document.getElementById("aiCategory");
+        var aiQuestions = document.getElementById("aiQuestions");
+        var aiRecommendations = document.getElementById("aiRecommendations");
+        var currentPatientName = "";
+        var aiData = null;
+        document.getElementById("backLink").href = "/homepage";
+        history.pushState({ page: "bhw_elderly_monitoring" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          window.location.href = "/homepage";
+        });
+        function loadPatient() {
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), { credentials: "same-origin" })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") { patientLabel.textContent = "Could not load patient details."; return; }
+              var p = result.data.patient || {};
+              currentPatientName = [p.first_name, p.last_name].join(" ").trim();
+              patientLabel.textContent = "Patient: " + [p.first_name, p.last_name].join(" ") + " (ID " + p.id + ")";
+            });
+        }
+        function escapeHtml(value) {
+          return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function fieldValue(id) {
+          var el = document.getElementById(id);
+          return el ? String(el.value || "").trim() : "";
+        }
+
+        function extractUserNotes(text) {
+          var s = String(text || "").replace(/\\n/g, "\n");
+          var cut = s.search(/\n*\s*AI-Assisted Screening Questions:/i);
+          if (cut >= 0) s = s.slice(0, cut);
+          var match = s.match(/-\s*Notes:\s*([^\n]*)/i);
+          if (match) {
+            var value = match[1].trim();
+            return value && value.toLowerCase() !== "n/a" ? value : "";
+          }
+          return s.trim();
+        }
+
+        function parseNumber(value) {
+          var match = String(value || "").match(/-?\d+(\.\d+)?/);
+          return match ? parseFloat(match[0]) : NaN;
+        }
+
+        function categorizeElderly(bpSys, bpDia, hr, glucose) {
+          var level = "normal";
+          var reasons = [];
+          function raise(next, reason) {
+            if (next === "high_risk" || level === "high_risk") level = "high_risk";
+            else if (next === "at_risk" || level === "at_risk") level = "at_risk";
+            if (reason) reasons.push(reason);
+          }
+          var sys = parseNumber(bpSys);
+          var dia = parseNumber(bpDia);
+          if (!isNaN(sys) && !isNaN(dia)) {
+            if (sys >= 180 || dia >= 120) raise("high_risk", "Blood pressure " + bpSys + "/" + bpDia + " mmHg is dangerously high.");
+            else if (sys >= 140 || dia >= 90) raise("at_risk", "Blood pressure " + bpSys + "/" + bpDia + " mmHg is elevated.");
+            else if (sys < 90 || dia < 60) raise("at_risk", "Blood pressure " + bpSys + "/" + bpDia + " mmHg is low.");
+          }
+          var h = parseNumber(hr);
+          if (!isNaN(h)) {
+            if (h < 50 || h > 120) raise("high_risk", "Heart rate " + hr + " bpm is outside the safe range.");
+            else if (h < 60 || h > 100) raise("at_risk", "Heart rate " + hr + " bpm needs closer monitoring.");
+          }
+          var g = parseNumber(glucose);
+          if (!isNaN(g)) {
+            if (g >= 250) raise("high_risk", "Glucose " + glucose + " mg/dL is dangerously high.");
+            else if (g >= 180 || g < 70) raise("at_risk", "Glucose " + glucose + " mg/dL is outside the normal range.");
+          }
+          return {
+            status: level,
+            reason: reasons.length ? reasons.join(" ") : "Recorded vitals are within expected ranges."
+          };
+        }
+
+        function buildElderlyNotes(ai) {
+          var bpSys = fieldValue("bpSystolic");
+          var bpDia = fieldValue("bpDiastolic");
+          var hr = fieldValue("heartRate");
+          var glucose = fieldValue("glucose");
+          var userNotes = extractUserNotes(document.getElementById("notes").value);
+          var local = categorizeElderly(bpSys, bpDia, hr, glucose);
+          var aiStatus = (ai && ai.patient_status) || {};
+          var status = local.status;
+          var reason = local.reason;
+          if (aiStatus.category === local.status && aiStatus.reason) reason = aiStatus.reason;
+          var questions = (ai && ai.screening_questions) || [];
+          var recommendations = (ai && ai.recommendations) || [];
+          return [
+            "Elderly Monitoring",
+            "- BP: " + (bpSys || "n/a") + "/" + (bpDia || "n/a") + " mmHg",
+            "- Heart rate: " + (hr || "n/a") + " bpm",
+            "- Glucose: " + (glucose || "n/a") + " mg/dL",
+            "- Notes: " + (userNotes || "n/a"),
+            "",
+            "AI-Assisted Screening Questions:",
+            questions.length ? "- " + questions.join("\n- ") : "- Not generated.",
+            "",
+            "AI-Generated Health Recommendations:",
+            recommendations.length ? "- " + recommendations.join("\n- ") : "- Not generated.",
+            "",
+            "Automated Categorization:",
+            "- Status: " + status,
+            "- Reason: " + reason
+          ].join("\n");
+        }
+
+        aiAssistBtn.addEventListener("click", function () {
+          var bpSys = fieldValue("bpSystolic");
+          var bpDia = fieldValue("bpDiastolic");
+          var hr = fieldValue("heartRate");
+          var glucose = fieldValue("glucose");
+          if (!bpSys && !bpDia && !hr && !glucose) {
+            aiStatusEl.textContent = "Enter at least one vital sign before generating AI support.";
+            return;
+          }
+          aiStatusEl.textContent = "Generating AI support...";
+          var findings = {
+            care_group: "elderly",
+            bp_systolic: bpSys,
+            bp_diastolic: bpDia,
+            heart_rate_bpm: hr,
+            glucose_mg_dl: glucose
+          };
+          fetch("/api/ai/monitoring-support", {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ module: "elderly", patient_name: currentPatientName, findings: findings })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") {
+                aiData = null;
+                aiStatusEl.textContent = (result.data && result.data.message) || "Could not generate AI support. A local summary was added to Notes.";
+                document.getElementById("notes").value = buildElderlyNotes(null);
+                return;
+              }
+              aiData = result.data;
+              aiOutput.hidden = false;
+              aiCategory.textContent = (aiData.patient_status && aiData.patient_status.category) || categorizeElderly(bpSys, bpDia, hr, glucose).status;
+              aiQuestions.innerHTML = (aiData.screening_questions || []).map(function (q) { return "<li>" + escapeHtml(q) + "</li>"; }).join("");
+              aiRecommendations.innerHTML = (aiData.recommendations || []).map(function (r) { return "<li>" + escapeHtml(r) + "</li>"; }).join("");
+              document.getElementById("notes").value = buildElderlyNotes(aiData);
+              aiStatusEl.textContent = "AI support generated and added to Notes.";
+            })
+            .catch(function () {
+              aiData = null;
+              aiStatusEl.textContent = "Network error while generating AI support. A local summary was added to Notes.";
+              document.getElementById("notes").value = buildElderlyNotes(null);
+            });
+        });
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var notes = buildElderlyNotes(aiData);
+          statusEl.textContent = "Saving...";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId) + "/visits", {
+            method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ visit_type: "elderly monitoring", chief_complaint: "Routine elderly monitoring", notes: notes })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") { statusEl.textContent = (result.data && result.data.message) || "Could not save."; return; }
+              statusEl.textContent = "Saved successfully. Opening monitoring records...";
+              var saved = result.data.id ? "&saved=" + encodeURIComponent(result.data.id) : "";
+              window.location.href = "/bhw/monitoring-records?created=1" + saved;
+            })
+            .catch(function () { statusEl.textContent = "Network error."; });
+        });
+        loadPatient();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

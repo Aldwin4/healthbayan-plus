@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Patients — Admin — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link nav-admin-link--current" aria-current="page"
+            >Patients</a
+          >
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-admin-patients">
+      <div class="section-inner">
+        <h1>Residents and patients</h1>
+        <p class="section-intro">
+          Search by name, patient ID, phone, email, or barangay. Open a record to review and edit
+          details.
+        </p>
+        <div
+          id="patientFlash"
+          class="admin-flash-banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <div class="admin-toolbar admin-toolbar--split">
+          <div class="admin-search">
+            <label class="admin-search-label" for="patientSearch">Search</label>
+            <input
+              type="search"
+              id="patientSearch"
+              class="admin-search-input"
+              placeholder="Name, ID, phone, email, barangay…"
+              autocomplete="off"
+            />
+            <button type="button" id="patientSearchBtn" class="btn-primary admin-search-btn">
+              Search
+            </button>
+          </div>
+          <div class="admin-filter">
+            <label class="admin-search-label" for="patientCategoryFilter">Care group</label>
+            <select id="patientCategoryFilter" class="admin-filter-select" aria-label="Filter by care group">
+              <option value="">All</option>
+              <option value="child">Child</option>
+              <option value="maternal">Maternal</option>
+              <option value="senior">Senior</option>
+              <option value="adult">Adult</option>
+            </select>
+          </div>
+          <div class="admin-toolbar-actions no-print">
+            <a
+              id="patientExportBtn"
+              class="btn-secondary btn-sm"
+              href="/api/admin/patients/export.csv"
+              download
+              >Export CSV</a
+            >
+            <button type="button" class="btn-primary btn-sm" id="patientPrintBtn">
+              Print / Save PDF
+            </button>
+          </div>
+        </div>
+
+        <p id="patientListStatus" class="admin-status" role="status" aria-live="polite"></p>
+        <p id="patientPrintMeta" class="print-only print-meta"></p>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table" id="patientTable">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Name</th>
+                <th scope="col">Age</th>
+                <th scope="col">Date of birth</th>
+                <th scope="col">Sex</th>
+                <th scope="col">Care group</th>
+                <th scope="col">Phone</th>
+                <th scope="col">Email</th>
+                <th scope="col">Barangay</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="patientTableBody">
+              <tr class="admin-table-placeholder">
+                <td colspan="10">Loading…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <div
+      id="homeMenuBackdrop"
+      class="home-menu-backdrop"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div class="home-menu-dock">
+      <div
+        id="homeMenuPanel"
+        class="home-menu-panel"
+        role="dialog"
+        aria-label="Account menu"
+        hidden
+      >
+        <div class="home-menu-user">
+          <p class="home-menu-user-label">Signed in as admin</p>
+          <p id="menuAdminUser" class="home-menu-user-email">Loading...</p>
+        </div>
+        <a href="/admin/logout" class="home-menu-logout">Log out</a>
+      </div>
+      <button
+        type="button"
+        id="homeMenuBtn"
+        class="home-hamburger-btn"
+        aria-expanded="false"
+        aria-controls="homeMenuPanel"
+        aria-label="Open menu"
+      >
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        history.pushState({ page: "admin_patients" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          history.pushState({ page: "admin_patients" }, "", window.location.href);
+        });
+
+        var btn = document.getElementById("homeMenuBtn");
+        var panel = document.getElementById("homeMenuPanel");
+        var backdrop = document.getElementById("homeMenuBackdrop");
+        var menuAdminUser = document.getElementById("menuAdminUser");
+
+        fetch("/api/auth/status", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.admin_logged_in && data.admin_email) {
+              menuAdminUser.textContent = data.admin_email;
+            } else {
+              menuAdminUser.textContent = "Administrator";
+            }
+          })
+          .catch(function () {
+            menuAdminUser.textContent = "Administrator";
+          });
+
+        function openMenu() {
+          panel.hidden = false;
+          backdrop.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Close menu");
+          btn.classList.add("is-open");
+        }
+
+        function closeMenu() {
+          panel.hidden = true;
+          backdrop.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          btn.setAttribute("aria-label", "Open menu");
+          btn.classList.remove("is-open");
+        }
+
+        function toggleMenu() {
+          if (panel.hidden) openMenu();
+          else closeMenu();
+        }
+
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleMenu();
+        });
+
+        backdrop.addEventListener("click", closeMenu);
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !panel.hidden) closeMenu();
+        });
+      })();
+
+      (function () {
+        var input = document.getElementById("patientSearch");
+        var searchBtn = document.getElementById("patientSearchBtn");
+        var categoryFilter = document.getElementById("patientCategoryFilter");
+        var tbody = document.getElementById("patientTableBody");
+        var statusEl = document.getElementById("patientListStatus");
+        var flashEl = document.getElementById("patientFlash");
+        var exportBtn = document.getElementById("patientExportBtn");
+        var printBtn = document.getElementById("patientPrintBtn");
+        var printMeta = document.getElementById("patientPrintMeta");
+
+        function updateExportLink() {
+          if (!exportBtn) return;
+          var params = new URLSearchParams();
+          var q = input.value.trim();
+          var cat = categoryFilter.value.trim();
+          if (q) params.set("q", q);
+          if (cat) params.set("category", cat);
+          var qs = params.toString();
+          exportBtn.href = "/api/admin/patients/export.csv" + (qs ? "?" + qs : "");
+        }
+
+        var CAT_LABELS = {
+          general: "Adult",
+          child: "Child",
+          maternal: "Maternal",
+          adult: "Adult",
+          senior: "Senior",
+          elderly: "Senior",
+        };
+
+        function paramsFromUrl() {
+          var u = new URL(window.location.href);
+          return {
+            q: u.searchParams.get("q") || "",
+            category: u.searchParams.get("category") || "",
+            updated: u.searchParams.get("updated") || "",
+            deleted: u.searchParams.get("deleted") || "",
+          };
+        }
+
+        function setInputsFromUrl() {
+          var p = paramsFromUrl();
+          if (p.q) input.value = p.q;
+          if (p.category) categoryFilter.value = p.category;
+          if (p.updated === "1" && flashEl) {
+            flashEl.hidden = false;
+            flashEl.textContent = "Patient profile saved successfully.";
+          }
+          if (p.deleted === "1" && flashEl) {
+            flashEl.hidden = false;
+            flashEl.textContent = "Patient deleted successfully.";
+          }
+        }
+
+        function loadPatients() {
+          var q = input.value.trim();
+          var cat = categoryFilter.value.trim();
+          updateExportLink();
+          statusEl.textContent = "Loading…";
+          tbody.innerHTML =
+            '<tr class="admin-table-placeholder"><td colspan="10">Loading…</td></tr>';
+
+          var url = "/api/admin/patients?limit=100";
+          if (q) url += "&q=" + encodeURIComponent(q);
+          if (cat) url += "&category=" + encodeURIComponent(cat);
+
+          fetch(url, { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not load patients.";
+                tbody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="10">—</td></tr>';
+                return;
+              }
+              var rows = result.data.patients || [];
+              statusEl.textContent =
+                rows.length === 0
+                  ? (q ? "No patients match your search." : "No patients yet. Add records in MySQL or import data.")
+                  : rows.length + " patient" + (rows.length === 1 ? "" : "s") + " shown.";
+              if (printMeta) {
+                printMeta.textContent =
+                  "HealthBayan+ patient report · " +
+                  rows.length +
+                  " record" +
+                  (rows.length === 1 ? "" : "s") +
+                  (q ? ' · Search: "' + q + '"' : "") +
+                  (cat ? " · Care group: " + cat : "") +
+                  " · Generated " +
+                  new Date().toLocaleString();
+              }
+
+              if (rows.length === 0) {
+                tbody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="10">No rows</td></tr>';
+                return;
+              }
+
+              tbody.innerHTML = rows
+                .map(function (p) {
+                  var name = escapeHtml(p.first_name + " " + p.last_name);
+                  var dob = p.date_of_birth ? escapeHtml(p.date_of_birth) : "—";
+                  var sex = escapeHtml(p.sex || "—");
+                  var pcat = p.patient_category
+                    ? escapeHtml(CAT_LABELS[p.patient_category] || p.patient_category)
+                    : "—";
+                  var phone = p.phone ? escapeHtml(p.phone) : "—";
+                  var email = p.email ? escapeHtml(p.email) : "—";
+                  var brgy = p.barangay ? escapeHtml(p.barangay) : "—";
+                  var id = String(p.id);
+                  return (
+                    "<tr>" +
+                    "<td>" +
+                    escapeHtml(id) +
+                    "</td>" +
+                    "<td>" +
+                    name +
+                    "</td>" +
+                    "<td>" +
+                    escapeHtml(patientAge(p)) +
+                    "</td>" +
+                    "<td>" +
+                    dob +
+                    "</td>" +
+                    "<td>" +
+                    sex +
+                    "</td>" +
+                    "<td>" +
+                    pcat +
+                    "</td>" +
+                    "<td>" +
+                    phone +
+                    "</td>" +
+                    "<td>" +
+                    email +
+                    "</td>" +
+                    "<td>" +
+                    brgy +
+                    "</td>" +
+                    '<td class="admin-form-actions"><a class="btn-secondary btn-sm" href="/admin/patients/' +
+                    id +
+                    '">Edit</a><button type="button" class="btn-secondary btn-sm patient-delete-btn" data-patient-id="' +
+                    escapeHtml(id) +
+                    '" data-patient-name="' +
+                    name +
+                    '">Delete</button></td>' +
+                    "</tr>"
+                  );
+                })
+                .join("");
+
+              tbody.querySelectorAll(".patient-delete-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  var patientId = btn.getAttribute("data-patient-id");
+                  var patientName = btn.getAttribute("data-patient-name") || "this patient";
+                  if (!window.confirm('Delete ' + patientName + '? This action cannot be undone.')) return;
+                  statusEl.textContent = "Deleting patient...";
+                  fetch("/api/admin/patients/" + encodeURIComponent(patientId), {
+                    method: "DELETE",
+                    credentials: "same-origin",
+                  })
+                    .then(function (res) {
+                      return res.json().then(function (data) {
+                        return { ok: res.ok, status: res.status, data: data };
+                      });
+                    })
+                    .then(function (result) {
+                      if (result.status === 401) {
+                        window.location.href = "/admin/login";
+                        return;
+                      }
+                      if (!result.ok || result.data.status !== "ok") {
+                        statusEl.textContent =
+                          (result.data && result.data.message) || "Could not delete patient.";
+                        return;
+                      }
+                      if (flashEl) {
+                        flashEl.hidden = false;
+                        flashEl.textContent = "Patient deleted successfully.";
+                      }
+                      loadPatients();
+                    })
+                    .catch(function () {
+                      statusEl.textContent = "Network error.";
+                    });
+                });
+              });
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+              tbody.innerHTML =
+                '<tr class="admin-table-placeholder"><td colspan="10">—</td></tr>';
+            });
+        }
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function computeAge(dob) {
+          if (!dob) return "—";
+          var d = new Date(dob);
+          if (isNaN(d.getTime())) return "—";
+          var today = new Date();
+          var age = today.getFullYear() - d.getFullYear();
+          var m = today.getMonth() - d.getMonth();
+          if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--;
+          return age >= 0 ? age : "—";
+        }
+
+        function patientAge(p) {
+          if (p.age !== null && p.age !== undefined && String(p.age).trim() !== "") {
+            return p.age;
+          }
+          return computeAge(p.date_of_birth);
+        }
+
+        function syncUrl() {
+          var q = input.value.trim();
+          var cat = categoryFilter.value.trim();
+          var u = new URL(window.location.href);
+          if (q) u.searchParams.set("q", q);
+          else u.searchParams.delete("q");
+          if (cat) u.searchParams.set("category", cat);
+          else u.searchParams.delete("category");
+          history.replaceState({}, "", u.pathname + u.search);
+        }
+
+        searchBtn.addEventListener("click", function () {
+          syncUrl();
+          loadPatients();
+        });
+
+        categoryFilter.addEventListener("change", function () {
+          syncUrl();
+          loadPatients();
+        });
+
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            syncUrl();
+            loadPatients();
+          }
+        });
+
+        if (printBtn) printBtn.addEventListener("click", function () { window.print(); });
+        if (exportBtn) exportBtn.addEventListener("click", updateExportLink);
+
+        setInputsFromUrl();
+        loadPatients();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

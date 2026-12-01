@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Elderly monitoring — Admin — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back"><a id="backToEditLink" href="">&larr; Back to edit patient</a></p>
+        <h1>Elderly Monitoring</h1>
+        <p id="patientLabel" class="section-intro">Loading patient details...</p>
+        <p id="statusEl" class="admin-status" role="status" aria-live="polite"></p>
+
+        <form id="elderlyForm" class="admin-form card card--admin-form">
+          <h3>BP, Heart Rate, Glucose</h3>
+          <div class="register-name-row">
+            <div>
+              <label for="bpSystolic">BP systolic</label>
+              <input type="number" id="bpSystolic" min="50" max="260" required />
+            </div>
+            <div>
+              <label for="bpDiastolic">BP diastolic</label>
+              <input type="number" id="bpDiastolic" min="30" max="180" required />
+            </div>
+          </div>
+          <div class="register-name-row">
+            <div>
+              <label for="heartRate">Heart rate (bpm)</label>
+              <input type="number" id="heartRate" min="20" max="220" required />
+            </div>
+            <div>
+              <label for="glucose">Glucose (mg/dL)</label>
+              <input type="number" id="glucose" min="20" max="800" required />
+            </div>
+          </div>
+          <div>
+            <label for="elderlyNotes">Clinical notes</label>
+            <textarea id="elderlyNotes" rows="3"></textarea>
+          </div>
+          <div class="admin-form-actions">
+            <button type="submit" class="btn-primary">Save elderly monitoring</button>
+            <a id="openVisitsLink" class="btn-secondary" href="">Open visit logs</a>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts.length >= 4 ? parts[2] : "";
+        var patientLabel = document.getElementById("patientLabel");
+        var statusEl = document.getElementById("statusEl");
+        var form = document.getElementById("elderlyForm");
+        document.getElementById("backToEditLink").href =
+          "/admin/patients/" + encodeURIComponent(patientId);
+        document.getElementById("openVisitsLink").href =
+          "/admin/patients/" + encodeURIComponent(patientId) + "/visits";
+
+        function loadPatient() {
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId), { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                patientLabel.textContent = "Could not load patient details.";
+                form.hidden = true;
+                return;
+              }
+              var p = result.data.patient || {};
+              patientLabel.textContent = "Patient: " + [p.first_name, p.last_name].join(" ") + " (ID " + p.id + ")";
+            })
+            .catch(function () {
+              patientLabel.textContent = "Network error.";
+              form.hidden = true;
+            });
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var bpSys = document.getElementById("bpSystolic").value.trim();
+          var bpDia = document.getElementById("bpDiastolic").value.trim();
+          var hr = document.getElementById("heartRate").value.trim();
+          var glucose = document.getElementById("glucose").value.trim();
+          var notesIn = document.getElementById("elderlyNotes").value.trim();
+
+          var notes =
+            "Elderly Monitoring\n" +
+            "- BP: " + bpSys + "/" + bpDia + " mmHg\n" +
+            "- Heart rate: " + hr + " bpm\n" +
+            "- Glucose: " + glucose + " mg/dL\n" +
+            "- Notes: " + (notesIn || "n/a");
+
+          statusEl.textContent = "Saving...";
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId) + "/visits", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              visit_type: "elderly vitals monitoring",
+              chief_complaint: "Routine elderly monitoring",
+              notes: notes
+            })
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent = (result.data && result.data.message) || "Could not save monitoring entry.";
+                return;
+              }
+              statusEl.textContent = "Elderly monitoring saved. Opening monitoring records...";
+              var saved = result.data.id ? "&saved=" + encodeURIComponent(result.data.id) : "";
+              window.location.href = "/admin/monitoring-records?created=1" + saved;
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+
+        if (!patientId || !/^\d+$/.test(patientId)) {
+          statusEl.textContent = "Invalid patient link.";
+          form.hidden = true;
+          return;
+        }
+        loadPatient();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

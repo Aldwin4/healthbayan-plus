@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your profile — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <a class="nav-admin-link" href="/homepage">Dashboard</a>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-profile">
+      <div class="section-inner section-inner--narrow">
+        <p class="admin-back">
+          <a href="/homepage">&larr; Back to dashboard</a>
+        </p>
+        <h1>Your profile</h1>
+        <p id="profileStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <div class="card card--admin-form user-profile-card" id="profileCard" hidden>
+          <dl class="user-profile-dl">
+            <dt>Name</dt>
+            <dd id="pfName">—</dd>
+            <dt>Email</dt>
+            <dd id="pfEmail">—</dd>
+            <dt>Age</dt>
+            <dd id="pfAge">—</dd>
+            <dt>Role</dt>
+            <dd id="pfRole">—</dd>
+            <dt>Clinic ID</dt>
+            <dd id="pfClinic">—</dd>
+            <dt>Member since</dt>
+            <dd id="pfCreated">—</dd>
+          </dl>
+        </div>
+
+        <section
+          class="user-danger-zone"
+          id="deactivateSection"
+          aria-labelledby="deactivateHeading"
+          hidden
+        >
+          <h2 id="deactivateHeading">Deactivate account</h2>
+          <p>
+            This permanently deactivates your sign-in for this account. You will be signed out. To
+            use the app again, an administrator may need to restore your access.
+          </p>
+          <p id="deactivateStatus" class="admin-status" role="status" aria-live="polite"></p>
+          <form id="deactivateForm" class="admin-form">
+            <div>
+              <label for="deactivatePassword">Confirm with your password</label>
+              <input
+                type="password"
+                id="deactivatePassword"
+                name="password"
+                autocomplete="current-password"
+                required
+              />
+            </div>
+            <button type="submit" class="btn-secondary">Deactivate my account</button>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Signed-in profile.</p>
+    </footer>
+
+    <div
+      id="homeMenuBackdrop"
+      class="home-menu-backdrop"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div class="home-menu-dock">
+      <div
+        id="homeMenuPanel"
+        class="home-menu-panel"
+        role="dialog"
+        aria-label="Account menu"
+        hidden
+      >
+        <div class="home-menu-user">
+          <p class="home-menu-user-label">Signed in as</p>
+          <p id="menuUserEmail" class="home-menu-user-email">Loading...</p>
+        </div>
+        <a href="/logout" class="home-menu-logout">Log out</a>
+      </div>
+      <button
+        type="button"
+        id="homeMenuBtn"
+        class="home-hamburger-btn"
+        aria-expanded="false"
+        aria-controls="homeMenuPanel"
+        aria-label="Open menu"
+      >
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var statusEl = document.getElementById("profileStatus");
+        var card = document.getElementById("profileCard");
+
+        fetch("/api/user/me", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.json().then(function (data) {
+              return { ok: res.ok, status: res.status, data: data };
+            });
+          })
+          .then(function (result) {
+            if (result.status === 401) {
+              window.location.href = "/user/login";
+              return;
+            }
+            if (!result.ok || result.data.status !== "ok" || !result.data.user) {
+              statusEl.textContent =
+                (result.data && result.data.message) || "Could not load profile.";
+              return;
+            }
+            var u = result.data.user;
+            document.getElementById("pfName").textContent =
+              (u.first_name || "") + " " + (u.last_name || "");
+            document.getElementById("pfEmail").textContent = u.email || "—";
+            document.getElementById("pfAge").textContent =
+              u.age !== null && u.age !== undefined && u.age !== "" ? u.age : "—";
+            document.getElementById("pfRole").textContent = u.role || "—";
+            document.getElementById("pfClinic").textContent = u.clinic_id || "—";
+            document.getElementById("pfCreated").textContent = u.created_at || "—";
+            card.hidden = false;
+            statusEl.textContent = "";
+            document.getElementById("deactivateSection").hidden = false;
+          })
+          .catch(function () {
+            statusEl.textContent = "Network error.";
+          });
+      })();
+
+      (function () {
+        var form = document.getElementById("deactivateForm");
+        var statusEl = document.getElementById("deactivateStatus");
+        var pwd = document.getElementById("deactivatePassword");
+        if (!form) return;
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          statusEl.textContent = "Working…";
+          fetch("/api/user/account/deactivate", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ password: pwd.value }),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.ok && result.data && result.data.status === "ok") {
+                window.location.replace("/?account_closed=1");
+                return;
+              }
+              statusEl.textContent =
+                (result.data && result.data.message) || "Could not deactivate account.";
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+      })();
+
+      (function () {
+        var btn = document.getElementById("homeMenuBtn");
+        var panel = document.getElementById("homeMenuPanel");
+        var backdrop = document.getElementById("homeMenuBackdrop");
+        var menuUserEmail = document.getElementById("menuUserEmail");
+
+        fetch("/api/auth/status", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.logged_in && data.email) {
+              menuUserEmail.textContent = data.email;
+            } else {
+              menuUserEmail.textContent = "Unknown user";
+            }
+          })
+          .catch(function () {
+            menuUserEmail.textContent = "Unknown user";
+          });
+
+        function openMenu() {
+          panel.hidden = false;
+          backdrop.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Close menu");
+          btn.classList.add("is-open");
+        }
+
+        function closeMenu() {
+          panel.hidden = true;
+          backdrop.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          btn.setAttribute("aria-label", "Open menu");
+          btn.classList.remove("is-open");
+        }
+
+        function toggleMenu() {
+          if (panel.hidden) openMenu();
+          else closeMenu();
+        }
+
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleMenu();
+        });
+
+        backdrop.addEventListener("click", closeMenu);
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !panel.hidden) closeMenu();
+        });
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

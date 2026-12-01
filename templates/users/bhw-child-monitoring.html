@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BHW Child Monitoring — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <a class="nav-admin-link" href="/homepage">Dashboard</a>
+      </nav>
+    </header>
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back"><a id="backLink" href="">&larr; Back to homepage</a></p>
+        <h1>Child Monitoring</h1>
+        <p id="patientLabel" class="section-intro">Loading patient details...</p>
+        <p id="statusEl" class="admin-status"></p>
+        <p id="aiStatusEl" class="admin-status"></p>
+        <form id="form" class="admin-form card card--admin-form">
+          <div class="register-name-row">
+            <div><label for="heartRate">Heart rate (bpm)</label><input id="heartRate" type="number" min="20" max="220" required /></div>
+            <div><label for="temperatureC">Temperature (C)</label><input id="temperatureC" type="number" min="30" max="44" step="0.1" required /></div>
+          </div>
+          <div class="register-name-row">
+            <div><label for="sleepHours">Sleep quality / hours</label><input id="sleepHours" type="text" placeholder="e.g. 8 hours, good sleep" /></div>
+            <div><label for="weightKg">Weight (kg)</label><input id="weightKg" type="number" min="0" step="0.1" /></div>
+          </div>
+          <div><label for="notes">Notes</label><textarea id="notes" rows="3"></textarea></div>
+          <div class="admin-form-actions">
+            <button id="aiAssistBtn" class="btn-secondary" type="button">Generate AI support</button>
+          </div>
+          <div id="aiOutput" class="admin-field-hint" hidden>
+            <p><strong>AI Status:</strong> <span id="aiCategory">—</span></p>
+            <p><strong>Screening Questions:</strong></p>
+            <ul id="aiQuestions"></ul>
+            <p><strong>Recommendations:</strong></p>
+            <ul id="aiRecommendations"></ul>
+          </div>
+          <div class="admin-form-actions"><button class="btn-primary" type="submit">Save child monitoring</button></div>
+        </form>
+
+        <section id="immunizationSection" class="card card--admin-form visit-logs-card">
+          <h2>Routine Immunization (DOH/EPI)</h2>
+          <p class="visit-logs-intro">
+            Standard Philippine EPI schedule: BCG and HepB at birth; Pentavalent, OPV, IPV, PCV,
+            and Rotavirus at 6, 10, and 14 weeks; MMR at 9 and 12 months; DTP booster at 18 months.
+          </p>
+          <p id="immunizationStatusEl" class="admin-status" role="status" aria-live="polite"></p>
+          <div class="admin-table-wrap">
+            <table class="admin-table" id="immunizationTable">
+              <thead>
+                <tr>
+                  <th>Vaccine</th>
+                  <th>Dose</th>
+                  <th>Schedule</th>
+                  <th>Due date</th>
+                  <th>Status</th>
+                  <th>Administered</th>
+                  <th>Notes</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="immunizationBody">
+                <tr class="admin-table-placeholder"><td colspan="8">Loading immunization schedule.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <form id="immunizationForm" class="admin-form" style="margin-top: 1rem;">
+            <input type="hidden" id="immunizationCode" />
+            <p id="immunizationSelectedLabel" class="admin-field-hint">
+              Select a vaccine from the table to record administration.
+            </p>
+            <div class="register-name-row">
+              <div>
+                <label for="immunizationAdministeredDate">Administered date</label>
+                <input type="date" id="immunizationAdministeredDate" />
+              </div>
+              <div>
+                <label for="immunizationRecordNotes">Notes</label>
+                <input type="text" id="immunizationRecordNotes" maxlength="500" placeholder="Optional" />
+              </div>
+            </div>
+            <div class="admin-form-actions">
+              <button type="submit" id="immunizationSaveBtn" class="btn-primary" disabled>Save immunization</button>
+              <button type="button" id="immunizationCancelBtn" class="btn-secondary">Clear selection</button>
+            </div>
+          </form>
+          <form id="addImmunizationForm" class="admin-form" style="margin-top: 1rem; border-top: 1px solid #e5e7eb; padding-top: 1rem;">
+            <h3 style="margin: 0 0 0.5rem; font-size: 1rem;">Add Immunization (catch-up / additional)</h3>
+            <div class="register-name-row">
+              <div>
+                <label for="addImmunizationName">Vaccine name</label>
+                <input type="text" id="addImmunizationName" list="catchUpVaccineOptions" maxlength="120" placeholder="e.g. Td/Tdap, HPV, MR" />
+                <datalist id="catchUpVaccineOptions">
+                  <option value="Td/Tdap"></option>
+                  <option value="HPV"></option>
+                  <option value="MR (Measles-Rubella)"></option>
+                  <option value="Hepatitis A"></option>
+                  <option value="Varicella"></option>
+                  <option value="Influenza"></option>
+                </datalist>
+              </div>
+              <div>
+                <label for="addImmunizationDose">Dose / label</label>
+                <input type="text" id="addImmunizationDose" maxlength="60" placeholder="e.g. Dose 1, booster" />
+              </div>
+            </div>
+            <div class="register-name-row">
+              <div>
+                <label for="addImmunizationDate">Administered date</label>
+                <input type="date" id="addImmunizationDate" />
+              </div>
+              <div>
+                <label for="addImmunizationNotes">Notes</label>
+                <input type="text" id="addImmunizationNotes" maxlength="500" placeholder="Optional" />
+              </div>
+            </div>
+            <div class="admin-form-actions">
+              <button type="submit" id="addImmunizationSaveBtn" class="btn-primary">Add immunization</button>
+              <button type="button" id="addImmunizationClearBtn" class="btn-secondary">Clear</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </main>
+    <script>
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts.length >= 4 ? parts[2] : "";
+        var statusEl = document.getElementById("statusEl");
+        var aiStatusEl = document.getElementById("aiStatusEl");
+        var patientLabel = document.getElementById("patientLabel");
+        var form = document.getElementById("form");
+        var aiAssistBtn = document.getElementById("aiAssistBtn");
+        var aiOutput = document.getElementById("aiOutput");
+        var aiCategory = document.getElementById("aiCategory");
+        var aiQuestions = document.getElementById("aiQuestions");
+        var aiRecommendations = document.getElementById("aiRecommendations");
+        var currentPatientName = "";
+        var aiData = null;
+        var immunizationBody = document.getElementById("immunizationBody");
+        var immunizationStatusEl = document.getElementById("immunizationStatusEl");
+        var immunizationForm = document.getElementById("immunizationForm");
+        var immunizationCodeEl = document.getElementById("immunizationCode");
+        var immunizationDateEl = document.getElementById("immunizationAdministeredDate");
+        var immunizationRecordNotesEl = document.getElementById("immunizationRecordNotes");
+        var immunizationSelectedLabel = document.getElementById("immunizationSelectedLabel");
+        var immunizationSaveBtn = document.getElementById("immunizationSaveBtn");
+        var immunizationCancelBtn = document.getElementById("immunizationCancelBtn");
+        var addImmunizationForm = document.getElementById("addImmunizationForm");
+        var addImmunizationNameEl = document.getElementById("addImmunizationName");
+        var addImmunizationDoseEl = document.getElementById("addImmunizationDose");
+        var addImmunizationDateEl = document.getElementById("addImmunizationDate");
+        var addImmunizationNotesEl = document.getElementById("addImmunizationNotes");
+        var addImmunizationSaveBtn = document.getElementById("addImmunizationSaveBtn");
+        var addImmunizationClearBtn = document.getElementById("addImmunizationClearBtn");
+        var immunizations = [];
+        var selectedImmunizationCode = "";
+        var apiBase = "/api/bhw/patients/" + encodeURIComponent(patientId);
+        document.getElementById("backLink").href = "/homepage";
+        history.pushState({ page: "bhw_child_monitoring" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          window.location.href = "/homepage";
+        });
+        function loadPatient() {
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId), { credentials: "same-origin" })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") {
+                patientLabel.textContent = (result.data && result.data.message) || "Could not load patient details.";
+                return;
+              }
+              var p = result.data.patient || {};
+              currentPatientName = [p.first_name, p.last_name].join(" ").trim();
+              patientLabel.textContent = "Patient: " + currentPatientName + " (ID " + p.id + ")";
+            })
+            .catch(function () {
+              patientLabel.textContent = "Network error while loading patient details.";
+            });
+        }
+
+        function escapeHtml(value) {
+          return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function todayIso() {
+          var d = new Date();
+          return d.getFullYear() + "-" +
+            String(d.getMonth() + 1).padStart(2, "0") + "-" +
+            String(d.getDate()).padStart(2, "0");
+        }
+
+        function markSelectedRow(code) {
+          immunizationBody.querySelectorAll(".immunization-row").forEach(function (row) {
+            var isSelected = row.getAttribute("data-code") === code;
+            row.classList.toggle("is-selected", isSelected);
+            row.setAttribute("aria-pressed", isSelected ? "true" : "false");
+          });
+        }
+
+        function selectImmunization(item) {
+          selectedImmunizationCode = item.vaccine_code;
+          immunizationCodeEl.value = item.vaccine_code;
+          immunizationSelectedLabel.textContent =
+            item.vaccine_name + " — " + item.dose_label + " (due " + (item.due_date || "n/a") + ")";
+          immunizationDateEl.value = item.administered_date || todayIso();
+          immunizationRecordNotesEl.value = item.notes || "";
+          immunizationSaveBtn.disabled = false;
+          markSelectedRow(item.vaccine_code);
+          immunizationDateEl.focus();
+        }
+
+        function clearImmunizationSelection() {
+          selectedImmunizationCode = "";
+          immunizationCodeEl.value = "";
+          immunizationDateEl.value = "";
+          immunizationRecordNotesEl.value = "";
+          immunizationSelectedLabel.textContent = "Select a vaccine from the table to record administration.";
+          immunizationSaveBtn.disabled = true;
+          markSelectedRow("");
+        }
+
+        function renderImmunizations() {
+          if (!immunizations.length) {
+            immunizationBody.innerHTML =
+              '<tr class="admin-table-placeholder"><td colspan="8">No immunization schedule available.</td></tr>';
+            return;
+          }
+          immunizationBody.innerHTML = immunizations.map(function (item) {
+            var action = item.administered_date ? "Edit" : "Record";
+            var selected = item.vaccine_code === selectedImmunizationCode;
+            return '<tr class="immunization-row' + (selected ? " is-selected" : "") + '"' +
+              ' data-code="' + escapeHtml(item.vaccine_code) + '"' +
+              ' tabindex="0" role="button" aria-pressed="' + (selected ? "true" : "false") + '">' +
+              "<td>" + escapeHtml(item.vaccine_name) + "</td>" +
+              "<td>" + escapeHtml(item.dose_label) + "</td>" +
+              "<td>" + escapeHtml(item.age_label) + "</td>" +
+              "<td>" + escapeHtml(item.due_date || "-") + "</td>" +
+              "<td>" + escapeHtml(item.status || "-") + "</td>" +
+              "<td>" + escapeHtml(item.administered_date || "-") + "</td>" +
+              "<td>" + escapeHtml(item.notes || "-") + "</td>" +
+              '<td class="admin-table-action">' +
+                '<button type="button" class="btn-secondary btn-sm immunization-edit-btn" data-code="' +
+                  escapeHtml(item.vaccine_code) + '">' + action + "</button>" +
+              "</td>" +
+            "</tr>";
+          }).join("");
+          immunizationBody.querySelectorAll(".immunization-row").forEach(function (row) {
+            function activate() {
+              var code = row.getAttribute("data-code");
+              var found = immunizations.find(function (x) { return x.vaccine_code === code; });
+              if (found) selectImmunization(found);
+            }
+            row.addEventListener("click", activate);
+            row.addEventListener("keydown", function (e) {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                activate();
+              }
+            });
+          });
+        }
+
+        function loadImmunizations() {
+          immunizationStatusEl.textContent = "Loading immunization schedule...";
+          fetch(apiBase + "/immunizations", { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") {
+                immunizationStatusEl.textContent =
+                  (result.data && result.data.message) || "Could not load immunization schedule.";
+                immunizationBody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="8">-</td></tr>';
+                immunizationSaveBtn.disabled = !selectedImmunizationCode;
+                return;
+              }
+              var p = result.data.patient || {};
+              if (!currentPatientName && (p.first_name || p.last_name)) {
+                currentPatientName = [p.first_name, p.last_name].join(" ").trim();
+                patientLabel.textContent = "Patient: " + currentPatientName + " (ID " + p.id + ")";
+              }
+              immunizations = result.data.immunizations || [];
+              var summary = result.data.summary || {};
+              immunizationStatusEl.textContent =
+                "Completed " + (summary.completed || 0) + " of " + (summary.total || 0) +
+                " doses; due now: " + (summary.due || 0) + "; overdue: " + (summary.overdue || 0) + ".";
+              renderImmunizations();
+              immunizationSaveBtn.disabled = !selectedImmunizationCode;
+            })
+            .catch(function () {
+              immunizationStatusEl.textContent = "Network error.";
+              immunizationBody.innerHTML =
+                '<tr class="admin-table-placeholder"><td colspan="8">-</td></tr>';
+              immunizationSaveBtn.disabled = !selectedImmunizationCode;
+            });
+        }
+
+        immunizationForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var code = immunizationCodeEl.value.trim();
+          if (!code) {
+            immunizationStatusEl.textContent = "Select a vaccine from the table first.";
+            return;
+          }
+          if (!immunizationDateEl.value) immunizationDateEl.value = todayIso();
+          immunizationStatusEl.textContent = "Saving immunization...";
+          immunizationSaveBtn.disabled = true;
+          fetch(apiBase + "/immunizations", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vaccine_code: code,
+              administered_date: immunizationDateEl.value,
+              notes: immunizationRecordNotesEl.value.trim()
+            })
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") {
+                immunizationStatusEl.textContent =
+                  (result.data && result.data.message) || "Could not save immunization.";
+                immunizationSaveBtn.disabled = false;
+                return;
+              }
+              immunizationStatusEl.textContent = result.data.message || "Immunization saved.";
+              loadImmunizations();
+            })
+            .catch(function () {
+              immunizationStatusEl.textContent = "Network error.";
+              immunizationSaveBtn.disabled = false;
+            });
+        });
+
+        immunizationCancelBtn.addEventListener("click", clearImmunizationSelection);
+
+        function clearAddImmunizationForm() {
+          addImmunizationNameEl.value = "";
+          addImmunizationDoseEl.value = "";
+          addImmunizationDateEl.value = todayIso();
+          addImmunizationNotesEl.value = "";
+        }
+
+        addImmunizationForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var vaccineName = addImmunizationNameEl.value.trim();
+          if (!vaccineName) {
+            immunizationStatusEl.textContent = "Enter a vaccine name before adding.";
+            addImmunizationNameEl.focus();
+            return;
+          }
+          if (!addImmunizationDateEl.value) addImmunizationDateEl.value = todayIso();
+          immunizationStatusEl.textContent = "Adding immunization...";
+          addImmunizationSaveBtn.disabled = true;
+          fetch(apiBase + "/immunizations", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vaccine_name: vaccineName,
+              dose_label: addImmunizationDoseEl.value.trim(),
+              administered_date: addImmunizationDateEl.value,
+              notes: addImmunizationNotesEl.value.trim()
+            })
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              addImmunizationSaveBtn.disabled = false;
+              if (!result.ok || result.data.status !== "ok") {
+                immunizationStatusEl.textContent =
+                  (result.data && result.data.message) || "Could not add immunization.";
+                return;
+              }
+              immunizationStatusEl.textContent = result.data.message || "Immunization added.";
+              clearAddImmunizationForm();
+              loadImmunizations();
+            })
+            .catch(function () {
+              addImmunizationSaveBtn.disabled = false;
+              immunizationStatusEl.textContent = "Network error.";
+            });
+        });
+
+        addImmunizationClearBtn.addEventListener("click", clearAddImmunizationForm);
+        clearAddImmunizationForm();
+
+        function fieldValue(id) {
+          var el = document.getElementById(id);
+          return el ? String(el.value || "").trim() : "";
+        }
+
+        function extractUserNotes(text) {
+          var s = String(text || "").replace(/\\n/g, "\n");
+          var cut = s.search(/\n*\s*AI-Assisted Screening Questions:/i);
+          if (cut >= 0) s = s.slice(0, cut);
+          var match = s.match(/-\s*Notes:\s*([^\n]*)/i);
+          if (match) {
+            var value = match[1].trim();
+            return value && value.toLowerCase() !== "n/a" ? value : "";
+          }
+          return s.trim();
+        }
+
+        function parseNumber(value) {
+          var match = String(value || "").match(/-?\d+(\.\d+)?/);
+          return match ? parseFloat(match[0]) : NaN;
+        }
+
+        function categorizeChild(hr, temp, sleep) {
+          var level = "normal";
+          var reasons = [];
+          function raise(next, reason) {
+            if (next === "high_risk" || level === "high_risk") level = "high_risk";
+            else if (next === "at_risk" || level === "at_risk") level = "at_risk";
+            if (reason) reasons.push(reason);
+          }
+          var h = parseNumber(hr);
+          if (!isNaN(h)) {
+            if (h < 60 || h > 140) raise("high_risk", "Heart rate " + hr + " bpm is outside the safe range.");
+            else if (h < 70 || h > 120) raise("at_risk", "Heart rate " + hr + " bpm needs closer monitoring.");
+          }
+          var t = parseNumber(temp);
+          if (!isNaN(t)) {
+            if (t >= 39.5 || t < 35) raise("high_risk", "Temperature " + temp + " C is dangerously abnormal.");
+            else if (t >= 38 || t < 36) raise("at_risk", "Temperature " + temp + " C is outside the normal range.");
+          }
+          var s = parseNumber(sleep);
+          if (!isNaN(s) && s < 6) raise("at_risk", "Sleep of " + sleep + " hours is below the recommended amount.");
+          else if (/poor|insufficient|bad|restless/i.test(String(sleep || ""))) raise("at_risk", "Reported sleep quality is poor.");
+          return {
+            status: level,
+            reason: reasons.length ? reasons.join(" ") : "Recorded vitals are within expected ranges."
+          };
+        }
+
+        function buildChildNotes(ai) {
+          var hr = fieldValue("heartRate");
+          var temp = fieldValue("temperatureC");
+          var sleep = fieldValue("sleepHours");
+          var weight = fieldValue("weightKg");
+          var userNotes = extractUserNotes(document.getElementById("notes").value);
+          var local = categorizeChild(hr, temp, sleep);
+          var aiStatus = (ai && ai.patient_status) || {};
+          var status = local.status;
+          var reason = local.reason;
+          if (aiStatus.category === local.status && aiStatus.reason) reason = aiStatus.reason;
+          var questions = (ai && ai.screening_questions) || [];
+          var recommendations = (ai && ai.recommendations) || [];
+          return [
+            "Child Monitoring",
+            "- Heart rate: " + (hr || "n/a") + " bpm",
+            "- Temperature: " + (temp || "n/a") + " C",
+            "- Sleep quality/hours: " + (sleep || "n/a"),
+            "- Weight (kg): " + (weight || "n/a"),
+            "- Notes: " + (userNotes || "n/a"),
+            "",
+            "AI-Assisted Screening Questions:",
+            questions.length ? "- " + questions.join("\n- ") : "- Not generated.",
+            "",
+            "AI-Generated Health Recommendations:",
+            recommendations.length ? "- " + recommendations.join("\n- ") : "- Not generated.",
+            "",
+            "Automated Categorization:",
+            "- Status: " + status,
+            "- Reason: " + reason
+          ].join("\n");
+        }
+
+        aiAssistBtn.addEventListener("click", function () {
+          var hr = fieldValue("heartRate");
+          var temp = fieldValue("temperatureC");
+          var sleep = fieldValue("sleepHours");
+          var weight = fieldValue("weightKg");
+          if (!hr && !temp && !sleep && !weight) {
+            aiStatusEl.textContent = "Enter at least one vital sign before generating AI support.";
+            return;
+          }
+          aiStatusEl.textContent = "Generating AI support...";
+          var findings = {
+            care_group: "child",
+            heart_rate_bpm: hr,
+            temperature_c: temp,
+            sleep_quality_hours: sleep,
+            weight_kg: weight
+          };
+          fetch("/api/ai/monitoring-support", {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ module: "child", patient_name: currentPatientName, findings: findings })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") {
+                aiData = null;
+                aiStatusEl.textContent = (result.data && result.data.message) || "Could not generate AI support. A local summary was added to Notes.";
+                document.getElementById("notes").value = buildChildNotes(null);
+                return;
+              }
+              aiData = result.data;
+              aiOutput.hidden = false;
+              aiCategory.textContent = (aiData.patient_status && aiData.patient_status.category) || categorizeChild(hr, temp, sleep).status;
+              aiQuestions.innerHTML = (aiData.screening_questions || []).map(function (q) { return "<li>" + escapeHtml(q) + "</li>"; }).join("");
+              aiRecommendations.innerHTML = (aiData.recommendations || []).map(function (r) { return "<li>" + escapeHtml(r) + "</li>"; }).join("");
+              document.getElementById("notes").value = buildChildNotes(aiData);
+              aiStatusEl.textContent = "AI support generated and added to Notes.";
+            })
+            .catch(function () {
+              aiData = null;
+              aiStatusEl.textContent = "Network error while generating AI support. A local summary was added to Notes.";
+              document.getElementById("notes").value = buildChildNotes(null);
+            });
+        });
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var notes = buildChildNotes(aiData);
+          statusEl.textContent = "Saving...";
+          fetch("/api/bhw/patients/" + encodeURIComponent(patientId) + "/visits", {
+            method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ visit_type: "child monitoring", chief_complaint: "Routine child monitoring", notes: notes })
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") { statusEl.textContent = (result.data && result.data.message) || "Could not save."; return; }
+              statusEl.textContent = "Saved successfully. Opening monitoring records...";
+              var saved = result.data.id ? "&saved=" + encodeURIComponent(result.data.id) : "";
+              window.location.href = "/bhw/monitoring-records?created=1" + saved;
+            })
+            .catch(function () { statusEl.textContent = "Network error."; });
+        });
+        if (!patientId || !/^\d+$/.test(patientId)) {
+          patientLabel.textContent = "Invalid patient link.";
+          form.hidden = true;
+          document.getElementById("immunizationSection").hidden = true;
+          return;
+        }
+        loadPatient();
+        loadImmunizations();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

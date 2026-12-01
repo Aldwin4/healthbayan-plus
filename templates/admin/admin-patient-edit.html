@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Edit patient — Admin — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-admin-patient-edit">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back">
+          <a href="/admin/patients">&larr; Back to patient list</a>
+        </p>
+        <h1>Edit patient</h1>
+        <p class="section-intro">
+          Update this resident's details. Changes are saved to their record.
+        </p>
+        <div
+          id="patientCreatedFlash"
+          class="admin-flash-banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+        <p id="editPatientStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <form id="patientForm" class="admin-form card card--admin-form">
+          <input type="hidden" id="fieldId" name="id" />
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldFirst">First name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldFirst" name="first_name" required autocomplete="given-name" />
+            </div>
+            <div>
+              <label for="fieldLast">Last name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldLast" name="last_name" required autocomplete="family-name" />
+            </div>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldDob">Date of birth</label>
+              <input type="date" id="fieldDob" name="date_of_birth" />
+            </div>
+            <div>
+              <label for="fieldAge">Age</label>
+              <input type="number" id="fieldAge" name="age" min="0" max="150" />
+            </div>
+          </div>
+          <p class="admin-field-hint">Date of birth and age are used for the patient's care group.</p>
+
+          <div>
+            <label for="fieldSex">Sex</label>
+            <select id="fieldSex" name="sex">
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="fieldCareGroup">Care group</label>
+            <select id="fieldCareGroup" name="care_group">
+              <option value="child">Child</option>
+              <option value="maternal">Maternal</option>
+              <option value="senior">Senior</option>
+              <option value="adult" selected>Adult</option>
+            </select>
+            <p class="admin-field-hint">
+              Used for reports (e.g. child health, maternal care, senior focus).
+            </p>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldPhone">Phone</label>
+              <input type="tel" id="fieldPhone" name="phone" autocomplete="tel" />
+            </div>
+            <div>
+              <label for="fieldEmail">Email</label>
+              <input type="email" id="fieldEmail" name="email" autocomplete="email" />
+            </div>
+          </div>
+
+          <div>
+            <label for="fieldAddress">Address</label>
+            <input type="text" id="fieldAddress" name="address_line" autocomplete="street-address" />
+          </div>
+
+          <div>
+            <label for="fieldBarangay">Barangay</label>
+            <input type="text" id="fieldBarangay" name="barangay" />
+          </div>
+
+          <div>
+            <label for="fieldNotes">Notes</label>
+            <textarea id="fieldNotes" name="notes" rows="4"></textarea>
+          </div>
+
+          <div class="admin-form-actions">
+            <button type="submit" class="btn-primary">Save profile</button>
+            <button type="button" id="deletePatientBtn" class="btn-secondary">Delete patient</button>
+            <a href="" id="openVisitsBtn" class="btn-secondary">Visit logs</a>
+            <a href="" id="openChildMonitoringBtn" class="btn-secondary">Child monitoring</a>
+            <a href="" id="openMaternalMonitoringBtn" class="btn-secondary">Maternal monitoring</a>
+            <a href="" id="openElderlyMonitoringBtn" class="btn-secondary">Senior monitoring</a>
+            <a href="/admin/patients" class="btn-secondary">Back to list</a>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <div
+      id="homeMenuBackdrop"
+      class="home-menu-backdrop"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div class="home-menu-dock">
+      <div
+        id="homeMenuPanel"
+        class="home-menu-panel"
+        role="dialog"
+        aria-label="Account menu"
+        hidden
+      >
+        <div class="home-menu-user">
+          <p class="home-menu-user-label">Signed in as admin</p>
+          <p id="menuAdminUser" class="home-menu-user-email">Loading...</p>
+        </div>
+        <a href="/admin/logout" class="home-menu-logout">Log out</a>
+      </div>
+      <button
+        type="button"
+        id="homeMenuBtn"
+        class="home-hamburger-btn"
+        aria-expanded="false"
+        aria-controls="homeMenuPanel"
+        aria-label="Open menu"
+      >
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var parts = window.location.pathname.split("/").filter(Boolean);
+        var patientId = parts[parts.length - 1];
+
+        (function () {
+          var params = new URLSearchParams(window.location.search);
+          var flash = document.getElementById("patientCreatedFlash");
+          if (flash && params.get("created") === "1") {
+            flash.hidden = false;
+            flash.textContent =
+              "Patient added successfully. Review and update details here.";
+            history.replaceState({}, "", window.location.pathname);
+          }
+        })();
+
+        var statusEl = document.getElementById("editPatientStatus");
+        var form = document.getElementById("patientForm");
+        var openVisitsBtn = document.getElementById("openVisitsBtn");
+        var openChildMonitoringBtn = document.getElementById("openChildMonitoringBtn");
+        var openMaternalMonitoringBtn = document.getElementById("openMaternalMonitoringBtn");
+        var openElderlyMonitoringBtn = document.getElementById("openElderlyMonitoringBtn");
+        var deletePatientBtn = document.getElementById("deletePatientBtn");
+        openVisitsBtn.href = "/admin/patients/" + encodeURIComponent(patientId) + "/visits";
+        openChildMonitoringBtn.href =
+          "/admin/patients/" + encodeURIComponent(patientId) + "/monitoring/child";
+        openMaternalMonitoringBtn.href =
+          "/admin/patients/" + encodeURIComponent(patientId) + "/monitoring/maternal";
+        openElderlyMonitoringBtn.href =
+          "/admin/patients/" + encodeURIComponent(patientId) + "/monitoring/elderly";
+
+        function load() {
+          statusEl.textContent = "Loading…";
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId), {
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (result.status === 404 || !result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not load this patient.";
+                form.hidden = true;
+                return;
+              }
+              var p = result.data.patient;
+              document.getElementById("fieldId").value = p.id;
+              document.getElementById("fieldFirst").value = p.first_name || "";
+              document.getElementById("fieldLast").value = p.last_name || "";
+              document.getElementById("fieldDob").value = p.date_of_birth || "";
+              document.getElementById("fieldAge").value =
+                p.age !== null && p.age !== undefined ? p.age : "";
+              document.getElementById("fieldSex").value = p.sex || "unknown";
+              var careGroup = (p.patient_category || "adult").toLowerCase();
+              document.getElementById("fieldCareGroup").value =
+                careGroup === "elderly" ? "senior" : careGroup;
+              document.getElementById("fieldPhone").value = p.phone || "";
+              document.getElementById("fieldEmail").value = p.email || "";
+              document.getElementById("fieldAddress").value = p.address_line || "";
+              document.getElementById("fieldBarangay").value = p.barangay || "";
+              document.getElementById("fieldNotes").value = p.notes || "";
+              statusEl.textContent = "";
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+              form.hidden = true;
+            });
+        }
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          statusEl.textContent = "Saving…";
+          var payload = {
+            first_name: document.getElementById("fieldFirst").value.trim(),
+            last_name: document.getElementById("fieldLast").value.trim(),
+            date_of_birth: document.getElementById("fieldDob").value.trim(),
+            age: document.getElementById("fieldAge").value.trim(),
+            sex: document.getElementById("fieldSex").value,
+            care_group: document.getElementById("fieldCareGroup").value,
+            phone: document.getElementById("fieldPhone").value.trim(),
+            email: document.getElementById("fieldEmail").value.trim(),
+            address_line: document.getElementById("fieldAddress").value.trim(),
+            barangay: document.getElementById("fieldBarangay").value.trim(),
+            notes: document.getElementById("fieldNotes").value.trim(),
+          };
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not save.";
+                return;
+              }
+              window.location.href = "/admin/patients?updated=1";
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+
+        deletePatientBtn.addEventListener("click", function () {
+          var patientName = (
+            document.getElementById("fieldFirst").value.trim() +
+            " " +
+            document.getElementById("fieldLast").value.trim()
+          ).trim() || "this patient";
+          if (!window.confirm('Delete ' + patientName + '? This action cannot be undone.')) return;
+          statusEl.textContent = "Deleting patient...";
+          fetch("/api/admin/patients/" + encodeURIComponent(patientId), {
+            method: "DELETE",
+            credentials: "same-origin",
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not delete patient.";
+                return;
+              }
+              window.location.href = "/admin/patients?deleted=1";
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+
+        if (!patientId || !/^\d+$/.test(patientId)) {
+          statusEl.textContent = "Invalid patient link.";
+          form.hidden = true;
+        } else {
+          load();
+        }
+      })();
+
+      (function () {
+        history.pushState({ page: "admin_patient_edit" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          history.pushState({ page: "admin_patient_edit" }, "", window.location.href);
+        });
+
+        var btn = document.getElementById("homeMenuBtn");
+        var panel = document.getElementById("homeMenuPanel");
+        var backdrop = document.getElementById("homeMenuBackdrop");
+        var menuAdminUser = document.getElementById("menuAdminUser");
+
+        fetch("/api/auth/status", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.admin_logged_in && data.admin_email) {
+              menuAdminUser.textContent = data.admin_email;
+            } else {
+              menuAdminUser.textContent = "Administrator";
+            }
+          })
+          .catch(function () {
+            menuAdminUser.textContent = "Administrator";
+          });
+
+        function openMenu() {
+          panel.hidden = false;
+          backdrop.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Close menu");
+          btn.classList.add("is-open");
+        }
+
+        function closeMenu() {
+          panel.hidden = true;
+          backdrop.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          btn.setAttribute("aria-label", "Open menu");
+          btn.classList.remove("is-open");
+        }
+
+        function toggleMenu() {
+          if (panel.hidden) openMenu();
+          else closeMenu();
+        }
+
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleMenu();
+        });
+
+        backdrop.addEventListener("click", closeMenu);
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !panel.hidden) closeMenu();
+        });
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Add patient — BHW — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <span class="user-role-badge">BHW</span>
+      </nav>
+    </header>
+
+    <main class="section section-alt">
+      <div class="section-inner section-inner--patient">
+        <p class="admin-back">
+          <a href="/bhw/patients">&larr; Back to patient list</a>
+        </p>
+        <h1>Add a patient</h1>
+        <p class="section-intro">
+          Fill in what you know. Only the first and last name are required — you
+          can add the rest later.
+        </p>
+        <p id="newPatientStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <form id="patientForm" class="admin-form card card--admin-form">
+          <div class="register-name-row">
+            <div>
+              <label for="fieldFirst">First name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldFirst" name="first_name" required autocomplete="given-name" />
+            </div>
+            <div>
+              <label for="fieldLast">Last name <span class="required-mark">*</span></label>
+              <input type="text" id="fieldLast" name="last_name" required autocomplete="family-name" />
+            </div>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldDob">Date of birth</label>
+              <input type="date" id="fieldDob" name="date_of_birth" />
+            </div>
+            <div>
+              <label for="fieldAge">Age</label>
+              <input type="number" id="fieldAge" name="age" min="0" max="150" />
+            </div>
+          </div>
+          <p class="admin-field-hint">Date of birth and age are used for the patient's care group.</p>
+
+          <div>
+            <label for="fieldSex">Sex</label>
+            <select id="fieldSex" name="sex">
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="fieldCareGroup">Care group</label>
+            <select id="fieldCareGroup" name="care_group">
+              <option value="child">Child</option>
+              <option value="maternal">Maternal</option>
+              <option value="senior">Senior</option>
+              <option value="adult" selected>Adult</option>
+            </select>
+            <p class="admin-field-hint">
+              Used for reports (e.g. child health, maternal care, senior focus).
+            </p>
+          </div>
+
+          <div class="register-name-row">
+            <div>
+              <label for="fieldPhone">Phone</label>
+              <input type="tel" id="fieldPhone" name="phone" autocomplete="tel" />
+            </div>
+            <div>
+              <label for="fieldEmail">Email</label>
+              <input type="email" id="fieldEmail" name="email" autocomplete="email" />
+            </div>
+          </div>
+
+          <div>
+            <label for="fieldAddress">Address</label>
+            <input type="text" id="fieldAddress" name="address_line" autocomplete="street-address" />
+          </div>
+
+          <div>
+            <label for="fieldBarangay">Barangay</label>
+            <input type="text" id="fieldBarangay" name="barangay" />
+          </div>
+
+          <div>
+            <label for="fieldNotes">Notes</label>
+            <textarea id="fieldNotes" name="notes" rows="4"></textarea>
+          </div>
+
+          <div class="admin-form-actions">
+            <button type="submit" class="btn-primary">Create patient</button>
+            <a href="/bhw/patients" class="btn-secondary">Cancel</a>
+          </div>
+        </form>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var statusEl = document.getElementById("newPatientStatus");
+        var form = document.getElementById("patientForm");
+
+        form.addEventListener("submit", function (e) {
+          e.preventDefault();
+          statusEl.textContent = "Saving...";
+          var payload = {
+            first_name: document.getElementById("fieldFirst").value.trim(),
+            last_name: document.getElementById("fieldLast").value.trim(),
+            date_of_birth: document.getElementById("fieldDob").value.trim(),
+            age: document.getElementById("fieldAge").value.trim(),
+            sex: document.getElementById("fieldSex").value,
+            care_group: document.getElementById("fieldCareGroup").value,
+            phone: document.getElementById("fieldPhone").value.trim(),
+            email: document.getElementById("fieldEmail").value.trim(),
+            address_line: document.getElementById("fieldAddress").value.trim(),
+            barangay: document.getElementById("fieldBarangay").value.trim(),
+            notes: document.getElementById("fieldNotes").value.trim(),
+          };
+          fetch("/api/bhw/patients", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not create patient.";
+                return;
+              }
+              statusEl.textContent = (result.data && result.data.message) || "Patient added successfully.";
+              setTimeout(function () {
+                window.location.href = "/bhw/patients";
+              }, 650);
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+            });
+        });
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin — HealthBayan+</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/static/healthbayan-logo-simple.svg"
+    />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <button
+            type="button"
+            id="adminNotifBtn"
+            class="notif-bell-btn"
+            aria-expanded="false"
+            aria-controls="adminNotifPanel"
+            aria-label="Open notifications"
+          >
+            <span aria-hidden="true">🔔</span>
+            <span id="adminNotifCount" class="notif-badge" hidden>0</span>
+          </button>
+          <a
+            href="/admin/homepage"
+            class="nav-admin-link nav-admin-link--current"
+            aria-current="page"
+            >Dashboard</a
+          >
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-admin-home">
+      <div class="section-inner">
+        <div
+          id="adminHomeFlash"
+          class="admin-flash-banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+        <h1>Welcome to your dashboard</h1>
+        <p class="section-intro">
+          See how your community is doing at a glance. Manage patient records,
+          post announcements, and open reports from here.
+        </p>
+        <section class="user-ai-composer" aria-label="Admin assistant composer">
+          <div class="user-ai-composer-top">Have a health question? Ask the assistant</div>
+          <label class="sr-only" for="adminAiPrompt">Ask assistant</label>
+          <textarea id="adminAiPrompt" class="user-ai-input" rows="3" placeholder="Type your health question here..."></textarea>
+          <p id="adminAiStatus" class="admin-status" role="status" aria-live="polite"></p>
+          <div id="adminAiReply" class="announcement-item" hidden></div>
+          <div class="user-ai-composer-bottom">
+            <div class="user-ai-composer-left">
+              <button type="button" class="btn-secondary btn-sm" id="adminAiClearBtn">Clear</button>
+            </div>
+            <div class="user-ai-composer-right">
+              <button type="button" class="btn-primary btn-sm" id="adminAiAskBtn">Ask</button>
+            </div>
+          </div>
+        </section>
+        <section class="card card--admin-form admin-alert-center" aria-label="Admin alerts and notifications">
+          <div class="admin-alert-head">
+            <h2>Notifications and alerts</h2>
+            <p class="admin-field-hint">Recent system warnings and latest announcements</p>
+          </div>
+          <div id="adminAlertList" class="alerts-list">
+            <article class="announcement-item">
+              <p>Loading notifications...</p>
+            </article>
+          </div>
+        </section>
+
+        <section
+          class="admin-health-overview"
+          id="adminHealthOverview"
+          aria-labelledby="healthOverviewHeading"
+        >
+          <div class="admin-section-head">
+            <h2 id="healthOverviewHeading" class="admin-health-overview-title">
+              Health statistics overview
+            </h2>
+            <div class="admin-export-actions no-print">
+              <a
+                class="btn-secondary btn-sm"
+                href="/api/admin/patients/export.csv"
+                download
+                >Export patients CSV</a
+              >
+              <a
+                class="btn-secondary btn-sm"
+                href="/api/admin/monitoring-records/export.csv"
+                download
+                >Export visits CSV</a
+              >
+              <button type="button" class="btn-primary btn-sm" id="adminPrintBtn">
+                Print / Save PDF
+              </button>
+            </div>
+          </div>
+          <p
+            id="adminStatsStatus"
+            class="admin-status"
+            role="status"
+            aria-live="polite"
+          ></p>
+          <p id="adminPrintMeta" class="print-only print-meta"></p>
+
+          <div class="admin-stats-kpis" id="adminStatsKpis">
+            <article class="admin-stat-card">
+              <p class="admin-stat-label">Patients registered</p>
+              <p class="admin-stat-value" id="kpiPatients">—</p>
+            </article>
+            <article class="admin-stat-card">
+              <p class="admin-stat-label">Total visits logged</p>
+              <p class="admin-stat-value" id="kpiVisits">—</p>
+            </article>
+            <article class="admin-stat-card">
+              <p class="admin-stat-label">Visits (last 30 days)</p>
+              <p class="admin-stat-value" id="kpiVisits30">—</p>
+            </article>
+            <article class="admin-stat-card">
+              <p class="admin-stat-label">High-risk monitoring logs</p>
+              <p class="admin-stat-value" id="kpiHighRisk">—</p>
+            </article>
+            <article class="admin-stat-card admin-stat-card--full">
+              <p class="admin-stat-label">Immunization status</p>
+              <p class="admin-stat-sub" id="kpiImmunization">—</p>
+            </article>
+            <article class="admin-stat-card admin-stat-card--full">
+              <p class="admin-stat-label">Patients by sex</p>
+              <p class="admin-stat-sub" id="kpiSexBreakdown">—</p>
+            </article>
+          </div>
+
+          <div class="admin-stats-charts">
+            <div class="admin-chart-card">
+              <h3 class="admin-chart-title">Patients by program category</h3>
+              <p class="admin-chart-caption">
+                Children, maternal, adult, and elderly population
+              </p>
+              <div class="admin-chart-canvas-wrap">
+                <canvas
+                  id="chartPatientCategories"
+                  aria-label="Chart: patients by category"
+                ></canvas>
+              </div>
+            </div>
+            <div class="admin-chart-card">
+              <h3 class="admin-chart-title">Visits by month</h3>
+              <p class="admin-chart-caption">Latest six months of visit activity</p>
+              <div class="admin-chart-canvas-wrap">
+                <canvas
+                  id="chartVisitsByMonth"
+                  aria-label="Chart: visits per month"
+                ></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Administrator area.</p>
+    </footer>
+
+    <div
+      id="homeMenuBackdrop"
+      class="home-menu-backdrop"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div class="home-menu-dock">
+      <div
+        id="adminNotifPanel"
+        class="notif-panel"
+        role="dialog"
+        aria-label="Admin notifications"
+        hidden
+      >
+        <h3 class="notif-panel-title">Admin notifications</h3>
+        <div id="adminNotifPanelList" class="notif-list">
+          <p class="notif-empty">Loading notifications...</p>
+        </div>
+      </div>
+      <div
+        id="homeMenuPanel"
+        class="home-menu-panel"
+        role="dialog"
+        aria-label="Account menu"
+        hidden
+      >
+        <div class="home-menu-user">
+          <p class="home-menu-user-label">Signed in as admin</p>
+          <p id="menuAdminUser" class="home-menu-user-email">Loading...</p>
+        </div>
+        <a href="/admin/logout" class="home-menu-logout">Log out</a>
+      </div>
+      <button
+        type="button"
+        id="homeMenuBtn"
+        class="home-hamburger-btn"
+        aria-expanded="false"
+        aria-controls="homeMenuPanel"
+        aria-label="Open menu"
+      >
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <script
+      src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var flash = document.getElementById("adminHomeFlash");
+        if (flash && params.get("welcome") === "1") {
+          flash.hidden = false;
+          flash.textContent =
+            "Signed in successfully. Welcome to the administrator dashboard.";
+          history.replaceState({}, "", window.location.pathname);
+        }
+      })();
+
+      (function () {
+        var statusEl = document.getElementById("adminStatsStatus");
+        var chartCat = null;
+        var chartVis = null;
+        var adminAiPrompt = document.getElementById("adminAiPrompt");
+        var adminAiAskBtn = document.getElementById("adminAiAskBtn");
+        var adminAiClearBtn = document.getElementById("adminAiClearBtn");
+        var adminAiStatus = document.getElementById("adminAiStatus");
+        var adminAiReply = document.getElementById("adminAiReply");
+        var adminAlertList = document.getElementById("adminAlertList");
+        var adminNotifBtn = document.getElementById("adminNotifBtn");
+        var adminNotifCount = document.getElementById("adminNotifCount");
+        var adminNotifPanel = document.getElementById("adminNotifPanel");
+        var adminNotifPanelList = document.getElementById("adminNotifPanelList");
+
+        var COLORS = {
+          child: "#38bdf8",
+          maternal: "#f472b6",
+          adult: "#6366f1",
+          elderly: "#0d9488",
+        };
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function formatAiReply(text) {
+          var safe = escapeHtml((text || "").trim());
+          if (!safe) return "";
+          safe = safe.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+          safe = safe.replace(/\n/g, "<br>");
+          return safe;
+        }
+
+        function parseJsonResponse(res) {
+          return res.text().then(function (text) {
+            var data = null;
+            if (text) {
+              try {
+                data = JSON.parse(text);
+              } catch (e) {
+                var snippet = text
+                  .replace(/<[^>]*>/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim()
+                  .slice(0, 120);
+                throw new Error(
+                  "Server returned a non-JSON response" +
+                    (snippet ? ": " + snippet : ".")
+                );
+              }
+            }
+            return { ok: res.ok, status: res.status, data: data || {} };
+          });
+        }
+
+        function renderHealthStatsCharts(d) {
+          var pc = d.patients_by_category || {};
+          var catLabels = ["Children", "Maternal", "Adult", "Senior"];
+          var catKeys = ["child", "maternal", "adult", "elderly"];
+          var catData = catKeys.map(function (k) {
+            return pc[k] || 0;
+          });
+          var catColors = catKeys.map(function (k) {
+            return COLORS[k] || "#64748b";
+          });
+
+          var ctxCat = document.getElementById("chartPatientCategories");
+          if (chartCat) chartCat.destroy();
+          chartCat = new Chart(ctxCat, {
+            type: "doughnut",
+            data: {
+              labels: catLabels,
+              datasets: [
+                {
+                  data: catData,
+                  backgroundColor: catColors,
+                  borderWidth: 0,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: "bottom",
+                  labels: { boxWidth: 12, padding: 16 },
+                },
+              },
+            },
+          });
+
+          var months = d.visits_by_month || [];
+          var mLabels = months.map(function (m) {
+            return m.label;
+          });
+          var mCounts = months.map(function (m) {
+            return m.count;
+          });
+          var ctxVis = document.getElementById("chartVisitsByMonth");
+          if (chartVis) chartVis.destroy();
+          chartVis = new Chart(ctxVis, {
+            type: "bar",
+            data: {
+              labels: mLabels,
+              datasets: [
+                {
+                  label: "Visits",
+                  data: mCounts,
+                  backgroundColor: "rgba(13, 148, 136, 0.45)",
+                  borderColor: "rgba(13, 148, 136, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 8,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  ticks: { stepSize: 1 },
+                },
+              },
+              plugins: { legend: { display: false } },
+            },
+          });
+        }
+
+        function loadHealthStats() {
+          if (typeof Chart === "undefined") {
+            statusEl.textContent =
+              "Chart library failed to load. Check your network connection.";
+          }
+          statusEl.textContent = "Loading statistics…";
+          fetch("/api/admin/health-stats", {
+            credentials: "same-origin",
+            cache: "no-store",
+          })
+            .then(parseJsonResponse)
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) ||
+                  "Could not load statistics.";
+                return;
+              }
+              var d = result.data;
+              var warns = d.warnings || [];
+              statusEl.textContent = warns.length ? warns.join(" ") : "";
+              window.__adminWarnings = warns;
+              try {
+                renderAdminNotifications();
+              } catch (notifyErr) {
+                if (window.console && console.error) console.error(notifyErr);
+              }
+
+              document.getElementById("kpiPatients").textContent =
+                d.total_patients == null ? "0" : d.total_patients;
+              document.getElementById("kpiVisits").textContent =
+                d.total_visits == null ? "0" : d.total_visits;
+              document.getElementById("kpiVisits30").textContent =
+                d.visits_last_30_days == null ? "0" : d.visits_last_30_days;
+              document.getElementById("kpiHighRisk").textContent =
+                d.high_risk_logs == null ? "0" : d.high_risk_logs;
+
+              var sx = d.patients_by_sex || {};
+              var sexParts = [
+                "Female " + (sx.female || 0),
+                "Male " + (sx.male || 0),
+              ];
+              if (sx.other) sexParts.push("Other " + sx.other);
+              if (sx.unknown) sexParts.push("Unknown " + sx.unknown);
+              document.getElementById("kpiSexBreakdown").textContent =
+                sexParts.join(" · ");
+
+              var imm = d.immunizations || {};
+              var immParts = [
+                "Completed " + (imm.completed || 0),
+                "Overdue " + (imm.overdue || 0),
+              ];
+              if (imm.due) immParts.push("Due today " + imm.due);
+              if (imm.upcoming) immParts.push("Upcoming " + imm.upcoming);
+              document.getElementById("kpiImmunization").textContent =
+                immParts.join(" · ");
+
+              var meta = document.getElementById("adminPrintMeta");
+              if (meta) {
+                meta.textContent =
+                  "Generated " +
+                  (d.generated_at || new Date().toLocaleString()) +
+                  " · Clinical records summarized from the live BHW database.";
+              }
+
+              try {
+                renderHealthStatsCharts(d);
+              } catch (chartErr) {
+                if (window.console && console.error) console.error(chartErr);
+                if (!warns.length) {
+                  statusEl.textContent =
+                    "Statistics loaded, but the charts could not render.";
+                }
+              }
+            })
+            .catch(function (err) {
+              statusEl.textContent =
+                "Could not load statistics: " +
+                ((err && err.message) ? err.message : "network error.");
+            });
+        }
+
+        function loadAdminAnnouncements() {
+          fetch("/api/admin/announcements?limit=5", { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                window.__adminAnnouncements = [];
+                renderAdminNotifications();
+                return;
+              }
+              window.__adminAnnouncements = result.data.announcements || [];
+              renderAdminNotifications();
+            })
+            .catch(function () {
+              window.__adminAnnouncements = [];
+              renderAdminNotifications();
+            });
+        }
+
+        function renderAdminNotifications() {
+          var alertList = document.getElementById("adminAlertList") || adminAlertList;
+          var notifList = document.getElementById("adminNotifPanelList") || adminNotifPanelList;
+          var notifCount = document.getElementById("adminNotifCount") || adminNotifCount;
+          if (!alertList || !notifList || !notifCount) return;
+          var warns = window.__adminWarnings || [];
+          var anns = window.__adminAnnouncements || [];
+          var items = [];
+          warns.forEach(function (w) {
+            items.push({
+              type: "warning",
+              title: "System warning",
+              message: String(w || "Please review system configuration."),
+              meta: "Health stats check",
+            });
+          });
+          anns.forEach(function (a) {
+            items.push({
+              type: "announcement",
+              title: "Published announcement",
+              message: a.message || "",
+              meta: [a.created_at || "", a.created_by ? "By " + a.created_by : ""]
+                .filter(Boolean)
+                .join(" • "),
+            });
+          });
+
+          if (!items.length) {
+            alertList.innerHTML =
+              '<article class="announcement-item"><p>No notifications yet.</p></article>';
+            notifList.innerHTML = '<p class="notif-empty">No notifications yet.</p>';
+            notifCount.hidden = true;
+            return;
+          }
+
+          notifCount.hidden = false;
+          notifCount.textContent = String(items.length);
+
+          alertList.innerHTML = items
+            .slice(0, 6)
+            .map(function (i) {
+              return (
+                '<article class="alert-item alert-item--' +
+                i.type +
+                '">' +
+                '<div class="alert-item-top"><span class="alert-item-title-wrap"><span class="alert-icon">!</span><strong>' +
+                escapeHtml(i.title) +
+                "</strong></span></div>" +
+                '<p class="alert-message">' +
+                escapeHtml(i.message) +
+                "</p>" +
+                (i.meta ? '<p class="admin-field-hint">' + escapeHtml(i.meta) + "</p>" : "") +
+                "</article>"
+              );
+            })
+            .join("");
+
+          notifList.innerHTML = items
+            .map(function (i) {
+              return (
+                '<article class="notif-item"><p class="notif-item-title">' +
+                escapeHtml(i.title) +
+                '</p><p class="notif-item-text">' +
+                escapeHtml(i.message) +
+                "</p>" +
+                (i.meta ? '<p class="notif-item-meta">' + escapeHtml(i.meta) + "</p>" : "") +
+                "</article>"
+              );
+            })
+            .join("");
+        }
+
+        var adminPrintBtn = document.getElementById("adminPrintBtn");
+        if (adminPrintBtn) {
+          adminPrintBtn.addEventListener("click", function () {
+            window.print();
+          });
+        }
+
+        loadHealthStats();
+        loadAdminAnnouncements();
+
+        adminAiAskBtn.addEventListener("click", function () {
+          var prompt = adminAiPrompt.value.trim();
+          if (!prompt) {
+            adminAiStatus.textContent = "Enter a question first.";
+            return;
+          }
+          adminAiStatus.textContent = "Thinking...";
+          adminAiReply.hidden = true;
+          fetch("/api/ai/gemini", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: prompt }),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                adminAiStatus.textContent =
+                  (result.data && result.data.message) || "Could not get AI reply.";
+                return;
+              }
+              adminAiStatus.textContent = "";
+              adminAiReply.hidden = false;
+              adminAiReply.classList.add("ai-reply");
+              adminAiReply.innerHTML = formatAiReply(result.data.reply || "");
+            })
+            .catch(function () {
+              adminAiStatus.textContent = "Network error.";
+            });
+        });
+
+        adminAiClearBtn.addEventListener("click", function () {
+          adminAiPrompt.value = "";
+          adminAiStatus.textContent = "";
+          adminAiReply.hidden = true;
+          adminAiReply.innerHTML = "";
+        });
+
+        history.pushState({ page: "admin_homepage" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          history.pushState(
+            { page: "admin_homepage" },
+            "",
+            window.location.href,
+          );
+        });
+
+        var btn = document.getElementById("homeMenuBtn");
+        var panel = document.getElementById("homeMenuPanel");
+        var backdrop = document.getElementById("homeMenuBackdrop");
+        var menuAdminUser = document.getElementById("menuAdminUser");
+
+        fetch("/api/auth/status", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.admin_logged_in && data.admin_email) {
+              menuAdminUser.textContent = data.admin_email;
+            } else {
+              menuAdminUser.textContent = "Administrator";
+            }
+          })
+          .catch(function () {
+            menuAdminUser.textContent = "Administrator";
+          });
+
+        function openMenu() {
+          panel.hidden = false;
+          backdrop.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Close menu");
+          btn.classList.add("is-open");
+        }
+
+        function toggleAdminNotifPanel() {
+          var willOpen = adminNotifPanel.hidden;
+          adminNotifPanel.hidden = !willOpen;
+          adminNotifBtn.setAttribute("aria-expanded", String(willOpen));
+        }
+
+        function closeMenu() {
+          panel.hidden = true;
+          backdrop.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          btn.setAttribute("aria-label", "Open menu");
+          btn.classList.remove("is-open");
+        }
+
+        function toggleMenu() {
+          if (panel.hidden) openMenu();
+          else closeMenu();
+        }
+
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleMenu();
+        });
+        adminNotifBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleAdminNotifPanel();
+        });
+
+        backdrop.addEventListener("click", closeMenu);
+        document.addEventListener("click", function (e) {
+          if (!adminNotifPanel.hidden && !adminNotifPanel.contains(e.target) && !adminNotifBtn.contains(e.target)) {
+            adminNotifPanel.hidden = true;
+            adminNotifBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !panel.hidden) closeMenu();
+          if (e.key === "Escape" && !adminNotifPanel.hidden) {
+            adminNotifPanel.hidden = true;
+            adminNotifBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

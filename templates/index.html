@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Index — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body>
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-links">
+          <a href="/">Home</a>
+          <a href="/index">Index</a>
+          <a class="btn-login" href="/user/login">Sign in</a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section">
+      <div class="section-inner">
+        <h2>Quick links</h2>
+        <p class="section-intro">Routes served by Flask and their JSON metadata endpoints.</p>
+        <div class="grid-3">
+          <article class="feature">
+            <h3>Landing</h3>
+            <p><a href="/">/</a> — <code>GET /api/pages/landing</code></p>
+          </article>
+          <article class="feature">
+            <h3>Index</h3>
+            <p><a href="/index">/index</a> — <code>GET /api/pages/index</code></p>
+          </article>
+          <article class="feature">
+            <h3>User home</h3>
+            <p><a href="/homepage">/homepage</a> — post-login dashboard — <code>GET /api/pages/homepage</code></p>
+          </article>
+          <article class="feature">
+            <h3>User login</h3>
+            <p><a href="/user/login">/user/login</a> — <code>POST /api/user/login</code></p>
+          </article>
+          <article class="feature">
+            <h3>User register</h3>
+            <p><a href="/user/register">/user/register</a> — <code>POST /api/user/register</code></p>
+          </article>
+          <article class="feature">
+            <h3>Admin login</h3>
+            <p><a href="/admin/login">/admin/login</a> — <code>POST /api/admin/login</code></p>
+          </article>
+          <article class="feature">
+            <h3>Admin home</h3>
+            <p><a href="/admin/homepage">/admin/homepage</a> — post-login — <code>GET /api/pages/admin_homepage</code></p>
+          </article>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+</p>
+    </footer>
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+    </script>
+  </body>
+</html>

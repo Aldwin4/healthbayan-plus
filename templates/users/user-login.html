@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in — HealthBayan+</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/static/healthbayan-logo-simple.svg"
+    />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+
+  <body class="auth-page">
+    <header class="auth-header">
+      <div class="auth-header-inner">
+        <a class="auth-brand" href="/">
+          <span class="auth-brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <nav class="auth-nav" aria-label="Account navigation">
+          <a href="/homepage">Back to homepage</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="auth-main">
+      <main class="card card--narrow" role="main" aria-label="Sign in">
+        <header class="card-header">
+          <h1 class="title">Welcome back</h1>
+          <p class="subtitle">
+            Sign in with the email and password you used when you created your
+            account.
+          </p>
+        </header>
+
+        <div
+          id="loginFlash"
+          class="app-flash app-flash--success"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+
+        <form id="userLoginForm">
+          <div class="field">
+            <label for="email">Email address</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              placeholder="name@example.com"
+              autocomplete="email"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              placeholder="Your password"
+              autocomplete="current-password"
+              required
+            />
+            <p class="field-help">Forgot your password? Ask your administrator to help reset it.</p>
+          </div>
+
+          <div id="status" class="status" aria-live="polite"></div>
+
+          <button type="submit">Sign in</button>
+
+          <div class="hint">
+            By continuing, you agree to use the system responsibly.
+          </div>
+        </form>
+
+        <div class="footer">
+          <span>Need an account? </span>
+          <a class="link" href="/user/register">Create one</a>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const form = document.getElementById("userLoginForm");
+      const status = document.getElementById("status");
+      const passwordInput = document.getElementById("password");
+
+      (function () {
+        const params = new URLSearchParams(window.location.search);
+        const flash = document.getElementById("loginFlash");
+        if (flash && params.get("success") === "registered") {
+          flash.hidden = false;
+          flash.textContent =
+            "Account created successfully. Sign in with your email and password.";
+          history.replaceState({}, "", window.location.pathname);
+        }
+      })();
+
+      async function redirectIfAlreadyLoggedIn() {
+        try {
+          const res = await fetch("/api/auth/status", {
+            credentials: "same-origin",
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data && data.logged_in) {
+            window.location.replace("/homepage");
+          }
+        } catch (_) {}
+      }
+
+      redirectIfAlreadyLoggedIn();
+
+      window.addEventListener("pageshow", function () {
+        redirectIfAlreadyLoggedIn();
+      });
+
+      function setStatus(message, kind) {
+        status.style.display = "block";
+        status.classList.remove("status--error", "status--ok");
+        status.classList.add(kind === "ok" ? "status--ok" : "status--error");
+        status.textContent = message;
+      }
+
+      function clearStatus() {
+        status.style.display = "none";
+        status.textContent = "";
+        status.classList.remove("status--error", "status--ok");
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        clearStatus();
+
+        const payload = {
+          email: form.email.value.trim(),
+          password: form.password.value,
+        };
+
+        const endpoint = "/api/user/login";
+
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          if (!res.ok) {
+            let msg = "Sign in failed. Check your details.";
+            try {
+              const data = await res.json();
+              if (data && data.message) msg = data.message;
+            } catch (_) {}
+            setStatus(msg, "error");
+            return;
+          }
+
+          let msg = "Signed in successfully.";
+          try {
+            const data = await res.json();
+            if (data && data.message) msg = data.message;
+          } catch (_) {}
+          setStatus(msg, "ok");
+          setTimeout(function () {
+            window.location.replace("/homepage?welcome=1");
+          }, 600);
+        } catch (err) {
+          setStatus(
+            "Could not reach the server. Connect your API at " + endpoint,
+            "error",
+          );
+        }
+      });
+    </script>
+  </body>
+</html>

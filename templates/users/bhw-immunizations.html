@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BHW Immunization - HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <span class="user-role-badge">BHW</span>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-bhw-immunizations">
+      <div class="section-inner">
+        <p class="admin-back"><a href="/homepage">&larr; Back to homepage</a></p>
+        <h1>Routine childhood immunization</h1>
+        <p class="section-intro">
+          Philippine DOH/EPI vaccination status and due doses for child patients. Open a child to
+          record administered vaccines, dates, and notes.
+        </p>
+
+        <div class="admin-toolbar admin-toolbar--split">
+          <div class="admin-search">
+            <label class="admin-search-label" for="searchInput">Search</label>
+            <input
+              id="searchInput"
+              type="search"
+              class="admin-search-input"
+              placeholder="Child name, ID, barangay..."
+            />
+            <button id="searchBtn" type="button" class="btn-primary admin-search-btn">Search</button>
+          </div>
+          <div class="admin-toolbar-actions">
+            <a class="btn-secondary" href="/bhw/patients?category=child">Child patients</a>
+          </div>
+        </div>
+
+        <p id="statusEl" class="admin-status" role="status" aria-live="polite"></p>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">ID</th>
+                <th scope="col">Child</th>
+                <th scope="col">Age</th>
+                <th scope="col">Barangay</th>
+                <th scope="col">Completed</th>
+                <th scope="col">Due now</th>
+                <th scope="col">Overdue</th>
+                <th scope="col">Status</th>
+                <th scope="col">Next due dose</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tbody">
+              <tr class="admin-table-placeholder">
+                <td colspan="10">Loading...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+.</p>
+    </footer>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var tbody = document.getElementById("tbody");
+        var statusEl = document.getElementById("statusEl");
+        var searchInput = document.getElementById("searchInput");
+        var searchBtn = document.getElementById("searchBtn");
+
+        function escapeHtml(s) {
+          return String(s == null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function computeAge(dob) {
+          if (!dob) return "-";
+          var d = new Date(dob);
+          if (isNaN(d.getTime())) return "-";
+          var today = new Date();
+          var age = today.getFullYear() - d.getFullYear();
+          var m = today.getMonth() - d.getMonth();
+          if (m < 0 || (m === 0 && today.getDate() < d.getDate())) age--;
+          return age >= 0 ? age : "-";
+        }
+
+        function patientAge(p) {
+          if (p.age !== null && p.age !== undefined && String(p.age).trim() !== "") {
+            return p.age;
+          }
+          return computeAge(p.date_of_birth);
+        }
+
+        function summaryOf(p) {
+          return p.summary || {};
+        }
+
+        function overallStatus(p) {
+          var s = summaryOf(p);
+          if ((s.overdue || 0) > 0) return "Overdue";
+          if ((s.due || 0) > 0) return "Due now";
+          if ((s.total || 0) > 0 && (s.completed || 0) >= s.total) return "Complete";
+          return "Upcoming";
+        }
+
+        function nextDueText(p) {
+          var s = summaryOf(p);
+          var n = p.next_due;
+          if (!n) {
+            return (s.total || 0) > 0 && (s.completed || 0) >= s.total
+              ? "All doses recorded"
+              : "No due date";
+          }
+          return n.vaccine_name + " - " + n.dose_label + " (" + n.due_date + ", " + n.status + ")";
+        }
+
+        function loadImmunizations() {
+          var q = searchInput.value.trim();
+          var url = "/api/bhw/immunizations?limit=100";
+          if (q) url += "&q=" + encodeURIComponent(q);
+          statusEl.textContent = "Loading...";
+          tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="10">Loading...</td></tr>';
+          fetch(url, { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) { window.location.href = "/user/login"; return; }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) || "Could not load immunizations.";
+                tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="10">-</td></tr>';
+                return;
+              }
+              var rows = result.data.patients || [];
+              statusEl.textContent = rows.length
+                ? rows.length + " child patient(s) shown."
+                : "No child patients found.";
+              if (!rows.length) {
+                tbody.innerHTML =
+                  '<tr class="admin-table-placeholder"><td colspan="10">No child patients found.</td></tr>';
+                return;
+              }
+              tbody.innerHTML = rows.map(function (p) {
+                var id = String(p.id);
+                var name = escapeHtml((p.first_name || "") + " " + (p.last_name || ""));
+                var s = summaryOf(p);
+                var link = "/bhw/patients/" + encodeURIComponent(id) +
+                  "/monitoring/child#immunizationSection";
+                return "<tr>" +
+                  "<td>" + escapeHtml(id) + "</td>" +
+                  "<td>" + name + "</td>" +
+                  "<td>" + escapeHtml(patientAge(p)) + "</td>" +
+                  "<td>" + escapeHtml(p.barangay || "-") + "</td>" +
+                  "<td>" + escapeHtml((s.completed || 0) + " / " + (s.total || 0)) + "</td>" +
+                  "<td>" + escapeHtml(s.due || 0) + "</td>" +
+                  "<td>" + escapeHtml(s.overdue || 0) + "</td>" +
+                  "<td>" + escapeHtml(overallStatus(p)) + "</td>" +
+                  "<td>" + escapeHtml(nextDueText(p)) + "</td>" +
+                  '<td class="admin-table-action">' +
+                    '<a class="btn-secondary btn-sm" href="' + link + '">Open / record</a>' +
+                  "</td>" +
+                "</tr>";
+              }).join("");
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+              tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="10">-</td></tr>';
+            });
+        }
+
+        searchBtn.addEventListener("click", loadImmunizations);
+        searchInput.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") { e.preventDefault(); loadImmunizations(); }
+        });
+        loadImmunizations();
+      })();
+    </script>
+    <script src="/static/app-shell.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Admin Monitoring Records — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home page-admin-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Admin navigation">
+        <a class="brand" href="/admin/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <a href="/admin/homepage" class="nav-admin-link">Dashboard</a>
+          <a href="/admin/patients" class="nav-admin-link">Patients</a>
+          <span class="nav-admin-badge" title="Administrator area">Admin</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt">
+      <div class="section-inner">
+        <p class="admin-back"><a href="/admin/homepage">&larr; Back to dashboard</a></p>
+        <h1>Monitoring records</h1>
+        <p class="section-intro">All monitoring entries saved by Barangay Health Workers are shown here.</p>
+
+        <div class="admin-toolbar admin-toolbar--split">
+          <div class="admin-search">
+            <label class="admin-search-label" for="searchInput">Search</label>
+            <input
+              id="searchInput"
+              type="search"
+              class="admin-search-input"
+              placeholder="Patient name, ID, type, notes..."
+            />
+            <button id="searchBtn" type="button" class="btn-primary admin-search-btn">Search</button>
+          </div>
+          <div class="admin-filter">
+            <label class="admin-search-label" for="categoryFilter">Care group</label>
+            <select id="categoryFilter" class="admin-filter-select" aria-label="Filter by care group">
+              <option value="">All</option>
+              <option value="child">Child</option>
+              <option value="maternal">Maternal</option>
+              <option value="adult">Adult</option>
+              <option value="elderly">Senior</option>
+            </select>
+          </div>
+          <div class="admin-filter">
+            <label class="admin-search-label" for="statusFilter">Risk status</label>
+            <select id="statusFilter" class="admin-filter-select" aria-label="Filter by risk status">
+              <option value="">All risk levels</option>
+              <option value="high_risk">High risk</option>
+              <option value="at_risk">At risk</option>
+              <option value="normal">Normal</option>
+              <option value="unknown">Unknown</option>
+            </select>
+          </div>
+          <div class="admin-toolbar-actions no-print">
+            <a
+              id="monitoringExportBtn"
+              class="btn-secondary btn-sm"
+              href="/api/admin/monitoring-records/export.csv"
+              download
+              >Export CSV</a
+            >
+            <button type="button" class="btn-primary btn-sm" id="monitoringPrintBtn">
+              Print / Save PDF
+            </button>
+          </div>
+        </div>
+
+        <p id="statusEl" class="admin-status" role="status" aria-live="polite"></p>
+        <p id="monitoringPrintMeta" class="print-only print-meta"></p>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Patient</th>
+                <th scope="col">Patient ID</th>
+                <th scope="col">Category</th>
+                <th scope="col">Monitoring type</th>
+                <th scope="col">Risk</th>
+                <th scope="col">Summary</th>
+                <th scope="col">Recorded by</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tbody">
+              <tr class="admin-table-placeholder">
+                <td colspan="9">Loading...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <dialog id="editRecordDialog">
+          <form id="editRecordForm" class="admin-form" style="min-width: min(560px, 90vw);">
+            <h3>Edit monitoring record</h3>
+            <input type="hidden" id="editRecordId" />
+            <input type="hidden" id="editComplaint" />
+            <div>
+              <label for="editVisitedAt">Date &amp; time</label>
+              <input type="datetime-local" id="editVisitedAt" required />
+            </div>
+            <div>
+              <label for="editVisitType">Monitoring type</label>
+              <input type="text" id="editVisitType" />
+            </div>
+            <div>
+              <label for="editNotes">Notes / structured summary</label>
+              <textarea id="editNotes" rows="10"></textarea>
+            </div>
+            <div class="admin-form-actions">
+              <button type="submit" class="btn-primary">Save changes</button>
+              <button type="button" id="editCancelBtn" class="btn-secondary">Cancel</button>
+            </div>
+          </form>
+        </dialog>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var tbody = document.getElementById("tbody");
+        var statusEl = document.getElementById("statusEl");
+        var searchInput = document.getElementById("searchInput");
+        var searchBtn = document.getElementById("searchBtn");
+        var categoryFilter = document.getElementById("categoryFilter");
+        var statusFilter = document.getElementById("statusFilter");
+        var exportBtn = document.getElementById("monitoringExportBtn");
+        var printBtn = document.getElementById("monitoringPrintBtn");
+        var printMeta = document.getElementById("monitoringPrintMeta");
+        var editDialog = document.getElementById("editRecordDialog");
+        var editForm = document.getElementById("editRecordForm");
+        var editIdEl = document.getElementById("editRecordId");
+        var editComplaintEl = document.getElementById("editComplaint");
+        var editVisitedAtEl = document.getElementById("editVisitedAt");
+        var editVisitTypeEl = document.getElementById("editVisitType");
+        var editNotesEl = document.getElementById("editNotes");
+        var editCancelBtn = document.getElementById("editCancelBtn");
+        var params = new URLSearchParams(window.location.search);
+        var savedId = params.get("saved") || "";
+        var wasCreated = params.get("created") === "1";
+        var records = [];
+        var CAT_LABELS = {
+          child: "Child",
+          maternal: "Maternal",
+          adult: "Adult",
+          elderly: "Senior",
+          senior: "Senior",
+          general: "Adult",
+        };
+        var RISK_LABELS = {
+          high_risk: "High risk",
+          at_risk: "At risk",
+          normal: "Normal",
+          unknown: "Unknown",
+        };
+
+        function riskLabel(value) {
+          var key = String(value || "unknown").toLowerCase();
+          return RISK_LABELS[key] || "Unknown";
+        }
+
+        function riskBadge(value) {
+          var key = String(value || "unknown").toLowerCase();
+          if (!RISK_LABELS[key]) key = "unknown";
+          return '<span class="risk-badge risk-badge--' + key + '">' + escapeHtml(riskLabel(key)) + "</span>";
+        }
+
+        function escapeHtml(s) {
+          return String(s == null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+        }
+
+        function normalizeNotesText(text) {
+          return String(text == null ? "" : text)
+            .replace(/\\r\\n/g, "\n")
+            .replace(/\\r/g, "\n")
+            .replace(/\\n/g, "\n")
+            .replace(/\r\n?/g, "\n");
+        }
+
+        function parseNumber(value) {
+          var match = String(value || "").match(/-?\d+(\.\d+)?/);
+          return match ? parseFloat(match[0]) : NaN;
+        }
+
+        function parseBp(value) {
+          var match = String(value || "").match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+          return match ? [parseFloat(match[1]), parseFloat(match[2])] : [NaN, NaN];
+        }
+
+        function normalizeStatus(value) {
+          var s = String(value || "").toLowerCase().replace(/[\s-]+/g, "_");
+          if (s === "high_risk" || s === "at_risk" || s === "normal") return s;
+          return "";
+        }
+
+        function statusLabel(status) {
+          var s = normalizeStatus(status);
+          if (s === "high_risk") return "High risk";
+          if (s === "at_risk") return "At risk";
+          if (s === "normal") return "Normal";
+          return status ? String(status) : "Unknown";
+        }
+
+        function detectCareGroup(r) {
+          var t = String(r.visit_type || "").toLowerCase();
+          if (t.indexOf("child") >= 0) return "child";
+          if (t.indexOf("maternal") >= 0) return "maternal";
+          if (t.indexOf("elderly") >= 0) return "elderly";
+          return String(r.patient_category || "general").toLowerCase();
+        }
+
+        function parseNotes(text) {
+          var raw = normalizeNotesText(text);
+          var lines = raw.split("\n");
+          var out = { title: "", vitals: [], screening: [], recommendations: [], status: "", reason: "" };
+          var mode = "vitals";
+          lines.forEach(function (line) {
+            var t = line.trim();
+            if (!t) return;
+            if (/^AI-Assisted Screening Questions:?$/i.test(t)) { mode = "screening"; return; }
+            if (/^AI-Generated Health Recommendations:?$/i.test(t)) { mode = "recommendations"; return; }
+            if (/^Automated Categorization:?$/i.test(t)) { mode = "categorization"; return; }
+            if (mode === "categorization") {
+              var sm = t.match(/^-?\s*Status:\s*(.+)$/i);
+              if (sm) { out.status = sm[1].trim(); return; }
+              var rm = t.match(/^-?\s*Reason:\s*(.+)$/i);
+              if (rm) { out.reason = rm[1].trim(); return; }
+              return;
+            }
+            var clean = t.replace(/^-+\s*/, "").trim();
+            if (mode === "screening") { out.screening.push(clean); return; }
+            if (mode === "recommendations") { out.recommendations.push(clean); return; }
+            if (!out.title && /monitoring/i.test(clean)) { out.title = clean; return; }
+            out.vitals.push(clean);
+          });
+          return out;
+        }
+
+        function parseVitals(lines) {
+          var out = {};
+          (lines || []).forEach(function (line) {
+            var match = String(line).match(/^([^:]+):\s*(.*)$/);
+            if (match) out[match[1].trim().toLowerCase()] = match[2].trim();
+          });
+          return out;
+        }
+
+        function categorize(group, vitals) {
+          var level = "normal";
+          var reasons = [];
+          function raise(next, reason) {
+            if (next === "high_risk" || level === "high_risk") level = "high_risk";
+            else if (next === "at_risk" || level === "at_risk") level = "at_risk";
+            if (reason) reasons.push(reason);
+          }
+          var bp = parseBp(vitals.bp);
+          if (group === "child") {
+            var hr = parseNumber(vitals["heart rate"]);
+            if (!isNaN(hr)) {
+              if (hr < 60 || hr > 140) raise("high_risk", "Heart rate " + vitals["heart rate"] + " is outside the safe range.");
+              else if (hr < 70 || hr > 120) raise("at_risk", "Heart rate " + vitals["heart rate"] + " needs closer monitoring.");
+            }
+            var temp = parseNumber(vitals.temperature);
+            if (!isNaN(temp)) {
+              if (temp >= 39.5 || temp < 35) raise("high_risk", "Temperature " + vitals.temperature + " is dangerously abnormal.");
+              else if (temp >= 38 || temp < 36) raise("at_risk", "Temperature " + vitals.temperature + " is outside the normal range.");
+            }
+            var sleep = parseNumber(vitals["sleep quality/hours"]);
+            if (!isNaN(sleep) && sleep < 6) raise("at_risk", "Sleep of " + vitals["sleep quality/hours"] + " is below the recommended amount.");
+          } else if (group === "maternal") {
+            if (!isNaN(bp[0]) && !isNaN(bp[1])) {
+              if (bp[0] >= 160 || bp[1] >= 110) raise("high_risk", "Blood pressure " + vitals.bp + " is dangerously high.");
+              else if (bp[0] >= 140 || bp[1] >= 90) raise("at_risk", "Blood pressure " + vitals.bp + " is elevated.");
+              else if (bp[0] < 90 || bp[1] < 60) raise("at_risk", "Blood pressure " + vitals.bp + " is low.");
+            }
+            var fhr = parseNumber(vitals["fetal heart rate"]);
+            if (!isNaN(fhr)) {
+              if (fhr < 100 || fhr > 180) raise("high_risk", "Fetal heart rate " + vitals["fetal heart rate"] + " is outside the safe range.");
+              else if (fhr < 110 || fhr > 160) raise("at_risk", "Fetal heart rate " + vitals["fetal heart rate"] + " needs closer monitoring.");
+            }
+          } else if (group === "elderly") {
+            if (!isNaN(bp[0]) && !isNaN(bp[1])) {
+              if (bp[0] >= 180 || bp[1] >= 120) raise("high_risk", "Blood pressure " + vitals.bp + " is dangerously high.");
+              else if (bp[0] >= 140 || bp[1] >= 90) raise("at_risk", "Blood pressure " + vitals.bp + " is elevated.");
+              else if (bp[0] < 90 || bp[1] < 60) raise("at_risk", "Blood pressure " + vitals.bp + " is low.");
+            }
+            var ehr = parseNumber(vitals["heart rate"]);
+            if (!isNaN(ehr)) {
+              if (ehr < 50 || ehr > 120) raise("high_risk", "Heart rate " + vitals["heart rate"] + " is outside the safe range.");
+              else if (ehr < 60 || ehr > 100) raise("at_risk", "Heart rate " + vitals["heart rate"] + " needs closer monitoring.");
+            }
+            var glucose = parseNumber(vitals.glucose);
+            if (!isNaN(glucose)) {
+              if (glucose >= 250) raise("high_risk", "Glucose " + vitals.glucose + " is dangerously high.");
+              else if (glucose >= 180 || glucose < 70) raise("at_risk", "Glucose " + vitals.glucose + " is outside the normal range.");
+            }
+          }
+          return {
+            status: level,
+            reason: reasons.length ? reasons.join(" ") : "Recorded vitals are within expected ranges.",
+          };
+        }
+
+        function renderList(items, fallback) {
+          if (!items || !items.length) return "<div>" + escapeHtml(fallback) + "</div>";
+          return items.map(function (item) { return "<div>- " + escapeHtml(item) + "</div>"; }).join("");
+        }
+
+        function renderSummary(r) {
+          var group = detectCareGroup(r);
+          var parsed = parseNotes(r.notes);
+          var vitals = parseVitals(parsed.vitals);
+          var auto = categorize(group, vitals);
+          var parsedStatus = normalizeStatus(parsed.status);
+          var status = parsedStatus && parsedStatus === auto.status ? parsedStatus : auto.status;
+          var reason = parsedStatus && parsedStatus === auto.status && parsed.reason ? parsed.reason : auto.reason;
+          var title = parsed.title || ((CAT_LABELS[group] || "Patient") + " monitoring");
+          var isSaved = savedId && String(r.id) === String(savedId);
+          var vitalsHtml = parsed.vitals.length
+            ? parsed.vitals.map(function (line) { return "<div>" + escapeHtml(line) + "</div>"; }).join("")
+            : "<div>No vitals recorded.</div>";
+          return '<details class="record-summary"' + (isSaved ? " open" : "") + ">" +
+            "<summary><strong>" + escapeHtml(title) + "</strong> &mdash; " + escapeHtml(statusLabel(status)) + "</summary>" +
+            '<div class="record-summary-body">' +
+              "<p><strong>Vitals / metrics</strong></p>" + vitalsHtml +
+              "<p><strong>AI-Assisted Screening Questions</strong></p>" + renderList(parsed.screening, "Not generated.") +
+              "<p><strong>AI-Generated Health Recommendations</strong></p>" + renderList(parsed.recommendations, "Not generated.") +
+              "<p><strong>Automated Categorization</strong></p>" +
+              "<div>- Status: " + escapeHtml(statusLabel(status)) + "</div>" +
+              "<div>- Reason: " + escapeHtml(reason) + "</div>" +
+            "</div>" +
+          "</details>";
+        }
+
+        function openEditDialog(r) {
+          editIdEl.value = String(r.id);
+          editComplaintEl.value = normalizeNotesText(r.chief_complaint);
+          editVisitedAtEl.value = String(r.visited_at || "").replace(" ", "T").slice(0, 16);
+          editVisitTypeEl.value = r.visit_type || "";
+          editNotesEl.value = normalizeNotesText(r.notes);
+          if (editDialog.showModal) editDialog.showModal();
+          else editDialog.setAttribute("open", "open");
+        }
+
+        function closeEditDialog() {
+          if (editDialog.close) editDialog.close();
+          else editDialog.removeAttribute("open");
+        }
+
+        function monitoringQueryString(includeLimit) {
+          var params = [];
+          var q = searchInput.value.trim();
+          var cat = categoryFilter ? categoryFilter.value.trim() : "";
+          var status = statusFilter ? statusFilter.value.trim() : "";
+          if (includeLimit) params.push("limit=300");
+          if (q) params.push("q=" + encodeURIComponent(q));
+          if (cat) params.push("category=" + encodeURIComponent(cat));
+          if (status) params.push("status=" + encodeURIComponent(status));
+          return params.length ? "?" + params.join("&") : "";
+        }
+
+        function updateExportLink() {
+          if (!exportBtn) return;
+          exportBtn.href =
+            "/api/admin/monitoring-records/export.csv" + monitoringQueryString(false);
+        }
+
+        function loadRecords() {
+          var q = searchInput.value.trim();
+          var cat = categoryFilter ? categoryFilter.value.trim() : "";
+          var status = statusFilter ? statusFilter.value.trim() : "";
+          updateExportLink();
+          var url = "/api/admin/monitoring-records" + monitoringQueryString(true);
+          statusEl.textContent = "Loading records...";
+          tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="9">Loading...</td></tr>';
+          fetch(url, { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent = (result.data && result.data.message) || "Could not load records.";
+                tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="9">&mdash;</td></tr>';
+                return;
+              }
+              records = result.data.records || [];
+              if (wasCreated) {
+                statusEl.textContent = "Monitoring record saved successfully." + (records.length ? " " + records.length + " record(s) shown." : "");
+              } else {
+                statusEl.textContent = records.length ? records.length + " monitoring record(s) shown." : "No monitoring records yet.";
+              }
+              if (printMeta) {
+                printMeta.textContent =
+                  "HealthBayan+ monitoring visit report · " +
+                  records.length +
+                  " record" +
+                  (records.length === 1 ? "" : "s") +
+                  (q ? ' · Search: "' + q + '"' : "") +
+                  (cat ? " · Care group: " + cat : "") +
+                  (status ? " · Risk: " + riskLabel(status) : "") +
+                  " · Generated " +
+                  new Date().toLocaleString();
+              }
+              if (!records.length) {
+                tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="9">No rows</td></tr>';
+                return;
+              }
+              tbody.innerHTML = records
+                .map(function (r) {
+                  var cat = (r.patient_category || "adult").toLowerCase();
+                  var isSaved = savedId && String(r.id) === String(savedId);
+                  return (
+                    '<tr data-record-id="' + escapeHtml(String(r.id)) + '"' + (isSaved ? ' style="background: #f0fdfa;"' : "") + ">" +
+                    "<td>" + escapeHtml(r.visited_at || "&mdash;") + "</td>" +
+                    "<td>" + escapeHtml(r.patient_name || "&mdash;") + "</td>" +
+                    "<td>" + escapeHtml(r.patient_id || "&mdash;") + "</td>" +
+                    "<td>" + escapeHtml(CAT_LABELS[cat] || cat) + "</td>" +
+                    "<td>" + escapeHtml(r.visit_type || "&mdash;") + "</td>" +
+                    "<td>" + riskBadge(r.risk_status) + "</td>" +
+                    "<td>" + renderSummary(r) + "</td>" +
+                    "<td>" + escapeHtml(r.recorded_by || "&mdash;") + "</td>" +
+                    '<td class="admin-table-action">' +
+                      '<button type="button" class="btn-secondary btn-sm record-edit-btn" data-record-id="' + escapeHtml(String(r.id)) + '">Edit</button> ' +
+                      '<button type="button" class="btn-secondary btn-sm record-delete-btn" data-record-id="' + escapeHtml(String(r.id)) + '">Delete</button>' +
+                    "</td>" +
+                    "</tr>"
+                  );
+                })
+                .join("");
+
+              tbody.querySelectorAll(".record-edit-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  var id = btn.getAttribute("data-record-id");
+                  var found = records.find(function (x) { return String(x.id) === String(id); });
+                  if (found) openEditDialog(found);
+                });
+              });
+
+              tbody.querySelectorAll(".record-delete-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  var id = btn.getAttribute("data-record-id");
+                  var found = records.find(function (x) { return String(x.id) === String(id); });
+                  if (!found) return;
+                  if (!window.confirm("Delete this monitoring record?")) return;
+                  statusEl.textContent = "Deleting...";
+                  fetch(
+                    "/api/admin/patients/" + encodeURIComponent(found.patient_id) + "/visits/" + encodeURIComponent(id),
+                    { method: "DELETE", credentials: "same-origin" }
+                  )
+                    .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+                    .then(function (r) {
+                      if (!r.ok || r.data.status !== "ok") {
+                        statusEl.textContent = (r.data && r.data.message) || "Could not delete.";
+                        return;
+                      }
+                      loadRecords();
+                      statusEl.textContent = "Monitoring record deleted successfully.";
+                    })
+                    .catch(function () { statusEl.textContent = "Network error."; });
+                });
+              });
+
+              if (savedId) {
+                var savedRow = tbody.querySelector('tr[data-record-id="' + savedId + '"]');
+                if (savedRow && savedRow.scrollIntoView) {
+                  savedRow.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+              }
+            })
+            .catch(function () {
+              statusEl.textContent = "Network error.";
+              tbody.innerHTML = '<tr class="admin-table-placeholder"><td colspan="9">&mdash;</td></tr>';
+            });
+        }
+
+        editForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var id = editIdEl.value.trim();
+          var found = records.find(function (x) { return String(x.id) === String(id); });
+          if (!found) {
+            statusEl.textContent = "Record not found.";
+            return;
+          }
+          statusEl.textContent = "Saving changes...";
+          fetch("/api/admin/patients/" + encodeURIComponent(found.patient_id) + "/visits/" + encodeURIComponent(id), {
+            method: "PUT",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              visited_at: editVisitedAtEl.value,
+              visit_type: editVisitTypeEl.value.trim(),
+              chief_complaint: editComplaintEl.value.trim(),
+              notes: editNotesEl.value.trim(),
+            }),
+          })
+            .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent = (result.data && result.data.message) || "Could not update record.";
+                return;
+              }
+              closeEditDialog();
+              loadRecords();
+              statusEl.textContent = "Monitoring record updated successfully.";
+            })
+            .catch(function () { statusEl.textContent = "Network error."; });
+        });
+
+        editCancelBtn.addEventListener("click", closeEditDialog);
+        searchBtn.addEventListener("click", loadRecords);
+        searchInput.addEventListener("keydown", function (e) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            loadRecords();
+          }
+        });
+        if (categoryFilter) categoryFilter.addEventListener("change", loadRecords);
+        if (statusFilter) statusFilter.addEventListener("change", loadRecords);
+        if (printBtn) printBtn.addEventListener("click", function () { window.print(); });
+        if (exportBtn) exportBtn.addEventListener("click", updateExportLink);
+        loadRecords();
+      })();
+    </script>
+      <script src="/static/app-shell.js" defer></script>
+</body>
+</html>

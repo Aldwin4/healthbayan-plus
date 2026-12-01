@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Home — HealthBayan+</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/static/healthbayan-logo-simple.svg"
+    />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+  </head>
+  <body class="page-home">
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <a class="brand" href="/homepage">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan+</span>
+        </a>
+        <div class="home-nav-right">
+          <button
+            type="button"
+            id="bhwNotifBtn"
+            class="notif-bell-btn"
+            aria-expanded="false"
+            aria-controls="bhwNotifPanel"
+            aria-label="Open announcement notifications"
+          >
+            <span aria-hidden="true">🔔</span>
+            <span id="bhwNotifCount" class="notif-badge" hidden>0</span>
+          </button>
+          <a
+            class="btn-secondary btn-sm home-profile-top-link"
+            href="/user/profile"
+            >Your profile</a
+          >
+          <span id="userRoleBadge" class="user-role-badge" hidden>BHW</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt" id="main-home">
+      <div class="section-inner">
+        <div
+          id="homeFlash"
+          class="admin-flash-banner"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+        <h1 id="userGreeting">Welcome</h1>
+        <p id="userDashboardIntro" class="section-intro user-dashboard-intro">
+          Loading your dashboard…
+        </p>
+        <section class="user-ai-composer" aria-label="Assistant composer">
+          <div class="user-ai-composer-top">
+            Have a health question? Ask the assistant
+          </div>
+          <label class="sr-only" for="userAiPrompt">Ask assistant</label>
+          <textarea
+            id="userAiPrompt"
+            class="user-ai-input"
+            rows="3"
+            placeholder="Type your health question here..."
+          ></textarea>
+          <p
+            id="userAiStatus"
+            class="admin-status"
+            role="status"
+            aria-live="polite"
+          ></p>
+          <div id="userAiReply" class="announcement-item" hidden></div>
+          <div class="user-ai-composer-bottom">
+            <div class="user-ai-composer-left">
+              <button
+                type="button"
+                class="user-ai-chip"
+                id="userAiClearBtn"
+                aria-label="Clear prompt"
+              >
+                Clear
+              </button>
+            </div>
+            <div class="user-ai-composer-right">
+              <button
+                type="button"
+                class="btn-primary btn-sm"
+                id="userAiAskBtn"
+                aria-label="Ask assistant"
+              >
+                Ask
+              </button>
+            </div>
+          </div>
+        </section>
+        <section class="home-announcements-row" aria-label="Announcements">
+          <section
+            class="card card--admin-form announcement-panel"
+            id="userAnnouncementCard"
+          >
+            <h2>Announcements</h2>
+            <p
+              id="announcementStatus"
+              class="admin-status"
+              role="status"
+              aria-live="polite"
+            >
+              Loading announcements...
+            </p>
+            <div id="announcementList"></div>
+          </section>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Signed-in home.</p>
+    </footer>
+
+    <div
+      id="homeMenuBackdrop"
+      class="home-menu-backdrop"
+      hidden
+      aria-hidden="true"
+    ></div>
+
+    <div class="home-menu-dock">
+      <div
+        id="bhwNotifPanel"
+        class="notif-panel"
+        role="dialog"
+        aria-label="Announcement notifications"
+        hidden
+      >
+        <h3 class="notif-panel-title">Announcements</h3>
+        <div id="bhwNotifPanelList" class="notif-list">
+          <p class="notif-empty">Loading announcements...</p>
+        </div>
+      </div>
+      <div
+        id="homeMenuPanel"
+        class="home-menu-panel"
+        role="dialog"
+        aria-label="Account menu"
+        hidden
+      >
+        <div class="home-menu-user">
+          <p class="home-menu-user-label">Signed in as</p>
+          <p id="menuUserEmail" class="home-menu-user-email">Loading...</p>
+        </div>
+        <a href="/logout" class="home-menu-logout">Log out</a>
+      </div>
+      <button
+        type="button"
+        id="homeMenuBtn"
+        class="home-hamburger-btn"
+        aria-expanded="false"
+        aria-controls="homeMenuPanel"
+        aria-label="Open menu"
+      >
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+        <span class="home-hamburger-line" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <script>
+      document.getElementById("y").textContent = new Date().getFullYear();
+
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var homeFlash = document.getElementById("homeFlash");
+        if (homeFlash && params.get("welcome") === "1") {
+          homeFlash.hidden = false;
+          homeFlash.textContent =
+            "Signed in successfully. Welcome to your dashboard.";
+          history.replaceState({}, "", window.location.pathname);
+        }
+      })();
+
+      (function () {
+        // Keep users on homepage while logged in (back button won't leave this page).
+        history.pushState({ page: "homepage" }, "", window.location.href);
+        window.addEventListener("popstate", function () {
+          history.pushState({ page: "homepage" }, "", window.location.href);
+        });
+
+        var btn = document.getElementById("homeMenuBtn");
+        var panel = document.getElementById("homeMenuPanel");
+        var backdrop = document.getElementById("homeMenuBackdrop");
+        var menuUserEmail = document.getElementById("menuUserEmail");
+
+        var greetingEl = document.getElementById("userGreeting");
+        var introEl = document.getElementById("userDashboardIntro");
+        var roleBadge = document.getElementById("userRoleBadge");
+        var announcementStatus = document.getElementById("announcementStatus");
+        var announcementList = document.getElementById("announcementList");
+        var userAiPrompt = document.getElementById("userAiPrompt");
+        var userAiAskBtn = document.getElementById("userAiAskBtn");
+        var userAiClearBtn = document.getElementById("userAiClearBtn");
+        var userAiStatus = document.getElementById("userAiStatus");
+        var userAiReply = document.getElementById("userAiReply");
+        var bhwNotifBtn = document.getElementById("bhwNotifBtn");
+        var bhwNotifCount = document.getElementById("bhwNotifCount");
+        var bhwNotifPanel = document.getElementById("bhwNotifPanel");
+        var bhwNotifPanelList = document.getElementById("bhwNotifPanelList");
+
+        fetch("/api/auth/status", { credentials: "same-origin" })
+          .then(function (res) {
+            return res.ok ? res.json() : null;
+          })
+          .then(function (data) {
+            if (data && data.logged_in && data.email) {
+              menuUserEmail.textContent = data.email;
+              var first = (data.first_name || "").trim();
+              var last = (data.last_name || "").trim();
+              var role = (data.role || "").trim();
+              var fullName = (first + " " + last).trim();
+              greetingEl.textContent = fullName ? "Hi, " + fullName : "Hi";
+              introEl.textContent =
+                "You’re signed in as " +
+                (role === "BHW"
+                  ? "a Barangay Health Worker"
+                  : role === "LGU"
+                    ? "an LGU user"
+                    : "a clinic or barangay user") +
+                ". Use the shortcuts below to move around the app.";
+              if (role) {
+                roleBadge.textContent =
+                  role === "BHW" ? "BHW" : role === "LGU" ? "LGU" : role;
+                roleBadge.hidden = false;
+              }
+            } else {
+              menuUserEmail.textContent = "Unknown user";
+              greetingEl.textContent = "Welcome";
+              introEl.textContent = "Could not load your session.";
+            }
+          })
+          .catch(function () {
+            menuUserEmail.textContent = "Unknown user";
+            greetingEl.textContent = "Welcome";
+            introEl.textContent =
+              "Could not load your dashboard. Check your connection.";
+          });
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function formatAiReply(text) {
+          var safe = escapeHtml((text || "").trim());
+          if (!safe) return "";
+          safe = safe.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+          safe = safe.replace(/\n/g, "<br>");
+          return safe;
+        }
+
+        function loadAnnouncements() {
+          fetch("/api/announcements?limit=3", { credentials: "same-origin" })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, data: data };
+              });
+            })
+            .then(function (result) {
+              if (!result.ok || result.data.status !== "ok") {
+                announcementStatus.textContent =
+                  "Could not load announcements.";
+                return;
+              }
+              var rows = result.data.announcements || [];
+              window.__bhwAnnouncements = rows;
+              renderBhwNotificationPanel();
+              if (rows.length === 0) {
+                announcementStatus.textContent = "No announcements yet.";
+                announcementList.innerHTML = "";
+                return;
+              }
+              announcementStatus.textContent = "";
+              announcementList.innerHTML = rows
+                .map(function (a) {
+                  var message = escapeHtml(a.message || "");
+                  var metaParts = [];
+                  if (a.created_at) metaParts.push(escapeHtml(a.created_at));
+                  if (a.created_by)
+                    metaParts.push("By " + escapeHtml(a.created_by));
+                  var meta = metaParts.length ? metaParts.join(" • ") : "";
+                  return (
+                    '<article class="announcement-item">' +
+                    "<p>" +
+                    message +
+                    "</p>" +
+                    (meta
+                      ? '<p class="admin-field-hint">' + meta + "</p>"
+                      : "") +
+                    "</article>"
+                  );
+                })
+                .join("");
+            })
+            .catch(function () {
+              announcementStatus.textContent = "Could not load announcements.";
+              window.__bhwAnnouncements = [];
+              renderBhwNotificationPanel();
+            });
+        }
+        loadAnnouncements();
+
+        function renderBhwNotificationPanel() {
+          var rows = window.__bhwAnnouncements || [];
+          if (!rows.length) {
+            bhwNotifCount.hidden = true;
+            bhwNotifPanelList.innerHTML =
+              '<p class="notif-empty">No new announcements.</p>';
+            return;
+          }
+          bhwNotifCount.hidden = false;
+          bhwNotifCount.textContent = String(rows.length);
+          bhwNotifPanelList.innerHTML = rows
+            .map(function (a) {
+              var meta = [
+                a.created_at || "",
+                a.created_by ? "By " + a.created_by : "",
+              ]
+                .filter(Boolean)
+                .join(" • ");
+              return (
+                '<article class="notif-item">' +
+                '<p class="notif-item-title">Admin announcement</p>' +
+                '<p class="notif-item-text">' +
+                escapeHtml(a.message || "") +
+                "</p>" +
+                (meta
+                  ? '<p class="notif-item-meta">' + escapeHtml(meta) + "</p>"
+                  : "") +
+                "</article>"
+              );
+            })
+            .join("");
+        }
+
+        userAiAskBtn.addEventListener("click", function () {
+          var prompt = userAiPrompt.value.trim();
+          if (!prompt) {
+            userAiStatus.textContent = "Enter a question first.";
+            return;
+          }
+          userAiStatus.textContent = "Thinking...";
+          userAiReply.hidden = true;
+          fetch("/api/ai/gemini", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ prompt: prompt }),
+          })
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                userAiStatus.textContent =
+                  (result.data && result.data.message) ||
+                  "Could not get AI reply.";
+                return;
+              }
+              userAiStatus.textContent = "";
+              userAiReply.hidden = false;
+              userAiReply.classList.add("ai-reply");
+              userAiReply.innerHTML = formatAiReply(result.data.reply || "");
+            })
+            .catch(function () {
+              userAiStatus.textContent = "Network error.";
+            });
+        });
+
+        userAiClearBtn.addEventListener("click", function () {
+          userAiPrompt.value = "";
+          userAiStatus.textContent = "";
+          userAiReply.hidden = true;
+          userAiReply.innerHTML = "";
+        });
+
+        function openMenu() {
+          panel.hidden = false;
+          backdrop.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+          btn.setAttribute("aria-label", "Close menu");
+          btn.classList.add("is-open");
+        }
+
+        function closeMenu() {
+          panel.hidden = true;
+          backdrop.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          btn.setAttribute("aria-label", "Open menu");
+          btn.classList.remove("is-open");
+        }
+
+        function toggleMenu() {
+          if (panel.hidden) openMenu();
+          else closeMenu();
+        }
+
+        function toggleBhwNotifPanel() {
+          var willOpen = bhwNotifPanel.hidden;
+          bhwNotifPanel.hidden = !willOpen;
+          bhwNotifBtn.setAttribute("aria-expanded", String(willOpen));
+        }
+
+        btn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleMenu();
+        });
+        bhwNotifBtn.addEventListener("click", function (e) {
+          e.stopPropagation();
+          toggleBhwNotifPanel();
+        });
+
+        backdrop.addEventListener("click", closeMenu);
+        document.addEventListener("click", function (e) {
+          if (
+            !bhwNotifPanel.hidden &&
+            !bhwNotifPanel.contains(e.target) &&
+            !bhwNotifBtn.contains(e.target)
+          ) {
+            bhwNotifPanel.hidden = true;
+            bhwNotifBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !panel.hidden) closeMenu();
+          if (e.key === "Escape" && !bhwNotifPanel.hidden) {
+            bhwNotifPanel.hidden = true;
+            bhwNotifBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+      })();
+    </script>
+    <script src="/static/app-shell.js" defer></script>
+  </body>
+</html>
