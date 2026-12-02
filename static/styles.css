@@ -1512,13 +1512,16 @@ body.page-home {
   background: #f8fafc;
 }
 
-.user-ai-file-label {
+.user-ai-chip.user-ai-file-label {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 1.05rem;
   font-weight: 600;
   line-height: 1;
+  border: 0 !important;
+  outline: none;
+  box-shadow: none !important;
 }
 
 .user-ai-file-name {
