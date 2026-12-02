@@ -388,31 +388,79 @@ def _seed_demo_data(conn):
                 ],
             )
 
-        cursor.execute('SELECT COUNT(*) AS c FROM patients')
-        if cursor.fetchone()['c'] == 0:
-            cursor.executemany(
+        patient_seed = [
+            ('Maria', 'Santos', '1988-03-15', 38, 'female', 'maternal', '09171234567',
+             'maria.santos@example.com', 'Sampaguita St.', 'Barangay San Isidro',
+             'Prenatal checkups ongoing.'),
+            ('Jose', 'Reyes', '1955-07-22', 70, 'male', 'elderly', '09181234567',
+             None, 'Mabini St.', 'Barangay Poblacion', 'Hypertension monitoring.'),
+            ('Ana', 'Cruz', '1995-11-02', 30, 'female', 'adult', '09191234567',
+             'ana.cruz@example.com', 'Rizal Ave.', 'Barangay Malinis',
+             'General consultation.'),
+            ('Liam', 'Garcia', '2022-01-10', 4, 'male', 'child', '09201234567',
+             None, 'Bonifacio St.', 'Barangay San Isidro', 'Routine immunizations.'),
+            ('Sofia', 'Mendoza', '2023-06-05', 2, 'female', 'child', '09211234567',
+             None, 'Del Pilar St.', 'Barangay Poblacion', 'Routine immunizations.'),
+            ('Pedro', 'Bautista', '1968-04-18', 57, 'male', 'adult', '09221234567',
+             None, 'Luna St.', 'Barangay Malinis', 'Diabetes follow-up.'),
+            ('Rosa', 'Dela Cruz', '1990-08-21', 35, 'female', 'maternal', '09231234567',
+             'rosa.delacruz@example.com', 'Katipunan St.', 'Barangay San Roque',
+             'Second trimester prenatal visit.'),
+            ('Carlos', 'Villanueva', '1960-02-14', 66, 'male', 'elderly', '09241234567',
+             None, 'Quezon Blvd.', 'Barangay Poblacion', 'Arthritis and BP monitoring.'),
+            ('Elena', 'Ramos', '1998-05-30', 27, 'female', 'adult', '09251234567',
+             'elena.ramos@example.com', 'Cedar St.', 'Barangay Malinis',
+             'Seasonal allergy consultation.'),
+            ('Noah', 'Aquino', '2021-12-03', 4, 'male', 'child', '09261234567',
+             None, 'Narra St.', 'Barangay San Isidro', 'Growth and nutrition monitoring.'),
+            ('Isabella', 'Torres', '2024-01-19', 2, 'female', 'child', '09271234567',
+             None, 'Acacia St.', 'Barangay San Roque', 'Well-baby checkup.'),
+            ('Ramon', 'Gonzales', '1952-09-08', 73, 'male', 'elderly', '09281234567',
+             None, 'Molave St.', 'Barangay Poblacion', 'Diabetes and hypertension.'),
+            ('Liza', 'Fernandez', '1985-06-12', 40, 'female', 'adult', '09291234567',
+             'liza.fernandez@example.com', 'Mango St.', 'Barangay Malinis',
+             'Annual physical exam.'),
+            ('Miguel', 'Castillo', '1978-11-25', 47, 'male', 'adult', '09301234567',
+             'miguel.castillo@example.com', 'Camia St.', 'Barangay San Isidro',
+             'Respiratory complaint follow-up.'),
+            ('Andrea', 'Flores', '1993-04-07', 33, 'female', 'maternal', '09311234567',
+             'andrea.flores@example.com', 'Rosal St.', 'Barangay San Roque',
+             'Postpartum checkup.'),
+            ('Gabriel', 'Navarro', '2019-10-16', 6, 'male', 'child', '09321234567',
+             None, 'Ilang-Ilang St.', 'Barangay Malinis', 'Deworming and immunization.'),
+            ('Carmen', 'Rivera', '1948-03-03', 78, 'female', 'elderly', '09331234567',
+             None, 'Sampaguita St.', 'Barangay Poblacion', 'Regular elderly wellness visit.'),
+            ('Daniel', 'Lim', '2001-07-14', 24, 'male', 'adult', '09341234567',
+             'daniel.lim@example.com', 'Rizal Ave.', 'Barangay San Isidro',
+             'Pre-employment medical checkup.'),
+            ('Patricia', 'Ong', '1987-12-29', 38, 'female', 'adult', '09351234567',
+             'patricia.ong@example.com', 'Jasmine St.', 'Barangay Malinis',
+             'Thyroid monitoring.'),
+            ('Rafael', 'Salazar', '1965-01-11', 61, 'male', 'elderly', '09361234567',
+             None, 'Mabini St.', 'Barangay San Roque', 'Prostate and BP monitoring.'),
+            ('Jasmine', 'Padilla', '1996-09-23', 29, 'female', 'maternal', '09371234567',
+             'jasmine.padilla@example.com', 'Gumamela St.', 'Barangay San Isidro',
+             'First trimester prenatal visit.'),
+            ('Ethan', 'Soriano', '2020-04-02', 6, 'male', 'child', '09381234567',
+             None, 'Banaba St.', 'Barangay Poblacion', 'Speech and growth assessment.'),
+            ('Gloria', 'Mercado', '1970-10-18', 55, 'female', 'adult', '09391234567',
+             None, 'Rizal Ave.', 'Barangay Malinis', 'Menopause consultation.'),
+            ('Vincent', 'Arellano', '1958-05-06', 68, 'male', 'elderly', '09401234567',
+             None, 'Luna St.', 'Barangay San Roque', 'Cardiac follow-up.'),
+        ]
+        for row in patient_seed:
+            cursor.execute(
                 """
                 INSERT INTO patients
                   (first_name, last_name, date_of_birth, age, sex, patient_category,
                    phone, email, address_line, barangay, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM patients
+                    WHERE first_name = ? AND last_name = ? AND date_of_birth = ?
+                )
                 """,
-                [
-                    ('Maria', 'Santos', '1988-03-15', 38, 'female', 'maternal', '09171234567',
-                     'maria.santos@example.com', 'Sampaguita St.', 'Barangay San Isidro',
-                     'Prenatal checkups ongoing.'),
-                    ('Jose', 'Reyes', '1955-07-22', 70, 'male', 'elderly', '09181234567',
-                     None, 'Mabini St.', 'Barangay Poblacion', 'Hypertension monitoring.'),
-                    ('Ana', 'Cruz', '1995-11-02', 30, 'female', 'adult', '09191234567',
-                     'ana.cruz@example.com', 'Rizal Ave.', 'Barangay Malinis',
-                     'General consultation.'),
-                    ('Liam', 'Garcia', '2022-01-10', 4, 'male', 'child', '09201234567',
-                     None, 'Bonifacio St.', 'Barangay San Isidro', 'Routine immunizations.'),
-                    ('Sofia', 'Mendoza', '2023-06-05', 2, 'female', 'child', '09211234567',
-                     None, 'Del Pilar St.', 'Barangay Poblacion', 'Routine immunizations.'),
-                    ('Pedro', 'Bautista', '1968-04-18', 57, 'male', 'adult', '09221234567',
-                     None, 'Luna St.', 'Barangay Malinis', 'Diabetes follow-up.'),
-                ],
+                row + (row[0], row[1], row[2]),
             )
 
         cursor.execute('SELECT COUNT(*) AS c FROM announcements')
@@ -458,44 +506,86 @@ def _seed_demo_data(conn):
                     immunization_rows,
                 )
 
-        cursor.execute('SELECT COUNT(*) AS c FROM patient_visit_logs')
-        if cursor.fetchone()['c'] == 0:
-            cursor.execute('SELECT id, patient_category FROM patients ORDER BY id')
-            patients = cursor.fetchall()
-            if patients:
-                now = datetime.now()
-                visit_templates = (
-                    (0, 'Child monitoring', 'Routine growth monitoring.', 'Status: normal'),
-                    (1, 'Elderly monitoring', 'Blood pressure elevated.', 'Status: high_risk'),
-                    (2, 'Adult monitoring', 'Mild fever and cough.', 'Status: at_risk'),
-                    (3, 'Child monitoring', 'Immunization follow-up.', 'Status: normal'),
-                    (4, 'Child monitoring', 'Weight slightly below target.', 'Status: at_risk'),
-                    (5, 'Adult monitoring', 'Blood sugar monitoring.', 'Status: normal'),
-                    (1, 'Elderly monitoring', 'Follow-up blood pressure check.', 'Status: at_risk'),
-                    (2, 'Adult monitoring', 'General checkup.', 'Status: normal'),
+        monitoring_seed = [
+            ('Maria', 'Santos', 3, 'Maternal monitoring',
+             'Prenatal checkup and fundal height measurement.', 'Status: normal'),
+            ('Jose', 'Reyes', 5, 'Elderly monitoring',
+             'Elevated blood pressure reading.', 'Status: high_risk'),
+            ('Ana', 'Cruz', 8, 'Adult monitoring',
+             'Fever and dry cough for three days.', 'Status: at_risk'),
+            ('Liam', 'Garcia', 12, 'Child monitoring',
+             'Routine growth and weight monitoring.', 'Status: normal'),
+            ('Sofia', 'Mendoza', 15, 'Child monitoring',
+             'Immunization follow-up and weight check.', 'Status: normal'),
+            ('Pedro', 'Bautista', 9, 'Adult monitoring',
+             'Fasting blood sugar monitoring.', 'Status: at_risk'),
+            ('Rosa', 'Dela Cruz', 4, 'Maternal monitoring',
+             'Second trimester prenatal assessment.', 'Status: normal'),
+            ('Carlos', 'Villanueva', 6, 'Elderly monitoring',
+             'Joint pain and BP monitoring.', 'Status: at_risk'),
+            ('Elena', 'Ramos', 11, 'Adult monitoring',
+             'Seasonal allergy complaint.', 'Status: normal'),
+            ('Noah', 'Aquino', 14, 'Child monitoring',
+             'Nutrition and growth monitoring.', 'Status: at_risk'),
+            ('Isabella', 'Torres', 7, 'Child monitoring',
+             'Well-baby checkup and vaccination.', 'Status: normal'),
+            ('Ramon', 'Gonzales', 10, 'Elderly monitoring',
+             'Diabetes and hypertension follow-up.', 'Status: high_risk'),
+            ('Liza', 'Fernandez', 18, 'Adult monitoring',
+             'Annual physical examination.', 'Status: normal'),
+            ('Miguel', 'Castillo', 13, 'Adult monitoring',
+             'Respiratory complaint follow-up.', 'Status: at_risk'),
+            ('Andrea', 'Flores', 2, 'Maternal monitoring',
+             'Postpartum health assessment.', 'Status: normal'),
+            ('Gabriel', 'Navarro', 16, 'Child monitoring',
+             'Deworming and immunization visit.', 'Status: normal'),
+            ('Carmen', 'Rivera', 20, 'Elderly monitoring',
+             'Elderly wellness and mobility check.', 'Status: at_risk'),
+            ('Daniel', 'Lim', 21, 'Adult monitoring',
+             'Pre-employment medical checkup.', 'Status: normal'),
+            ('Patricia', 'Ong', 17, 'Adult monitoring',
+             'Thyroid function monitoring.', 'Status: at_risk'),
+            ('Rafael', 'Salazar', 22, 'Elderly monitoring',
+             'Prostate and BP monitoring.', 'Status: at_risk'),
+            ('Jasmine', 'Padilla', 1, 'Maternal monitoring',
+             'First trimester prenatal consultation.', 'Status: normal'),
+            ('Ethan', 'Soriano', 19, 'Child monitoring',
+             'Speech and growth assessment.', 'Status: at_risk'),
+            ('Gloria', 'Mercado', 23, 'Adult monitoring',
+             'Menopause consultation.', 'Status: normal'),
+            ('Vincent', 'Arellano', 24, 'Elderly monitoring',
+             'Cardiac follow-up and BP check.', 'Status: high_risk'),
+            ('Jose', 'Reyes', 26, 'Elderly monitoring',
+             'Routine hypertension refill visit.', 'Status: normal'),
+            ('Maria', 'Santos', 28, 'Maternal monitoring',
+             'Routine prenatal follow-up.', 'Status: normal'),
+        ]
+        for first, last, days_ago, visit_type, complaint, note in monitoring_seed:
+            cursor.execute(
+                'SELECT id FROM patients WHERE first_name = ? AND last_name = ? '
+                'ORDER BY id LIMIT 1',
+                (first, last),
+            )
+            patient = cursor.fetchone()
+            if not patient:
+                continue
+            visited = datetime.now() - timedelta(days=days_ago)
+            cursor.execute(
+                """
+                INSERT INTO patient_visit_logs
+                  (patient_id, visited_at, visit_type, chief_complaint, notes, recorded_by)
+                SELECT ?, ?, ?, ?, ?, ?
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM patient_visit_logs
+                    WHERE patient_id = ? AND visit_type = ? AND chief_complaint = ?
                 )
-                visit_rows = []
-                for idx, (patient_idx, visit_type, complaint, note) in enumerate(visit_templates):
-                    patient = patients[patient_idx % len(patients)]
-                    visited = now - timedelta(days=idx * 11)
-                    visit_rows.append(
-                        (
-                            patient['id'],
-                            visited,
-                            visit_type,
-                            complaint,
-                            f'{note}. ',
-                            'demo@healthbayan.local',
-                        )
-                    )
-                cursor.executemany(
-                    """
-                    INSERT INTO patient_visit_logs
-                      (patient_id, visited_at, visit_type, chief_complaint, notes, recorded_by)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    visit_rows,
-                )
+                """,
+                (
+                    patient['id'], visited, visit_type, complaint, note,
+                    'demo@healthbayan.local',
+                    patient['id'], visit_type, complaint,
+                ),
+            )
         conn.commit()
     except sqlite3.Error as error:
         conn.rollback()
