@@ -7,10 +7,13 @@ import hashlib
 import json
 import mimetypes
 import os
+import smtplib
+from email.mime.text import MIMEText
 from pathlib import Path
 from urllib import error as urlerror
 from urllib import request as urlrequest
-from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory, session
+from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory, session, url_for
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 import sqlite3
@@ -1617,6 +1620,192 @@ def user_login_page():
 @app.route('/user/register')
 def user_register_page():
     return send_from_directory(str(TEMPLATES_DIR / 'users'), 'user-register.html')
+
+
+RESET_TOKEN_SALT = 'healthbayan-password-reset'
+RESET_TOKEN_MAX_AGE = 15 * 60
+
+
+def _password_reset_serializer():
+    return URLSafeTimedSerializer(app.secret_key, salt=RESET_TOKEN_SALT)
+
+
+def _password_fingerprint(password_hash):
+    return hashlib.sha256((password_hash or '').encode('utf-8')).hexdigest()
+
+
+def _send_password_reset_email(to_email, reset_url):
+    """Send the reset link with smtplib using MAIL_USERNAME/MAIL_PASSWORD."""
+    username = (os.environ.get('MAIL_USERNAME') or '').strip()
+    password = (os.environ.get('MAIL_PASSWORD') or '').strip()
+    server = (os.environ.get('MAIL_SERVER') or 'smtp.gmail.com').strip()
+    sender = (os.environ.get('MAIL_FROM') or username).strip()
+    use_tls = (os.environ.get('MAIL_USE_TLS') or '1').strip().lower() not in ('0', 'false', 'no')
+    try:
+        port = int((os.environ.get('MAIL_PORT') or '587').strip())
+    except ValueError:
+        port = 587
+
+    if not username or not password:
+        print(f'Password reset link for {to_email}: {reset_url}')
+        print('MAIL_USERNAME/MAIL_PASSWORD are not set; email was not sent.')
+        return False, 'Email delivery is not configured on the server.'
+
+    message = MIMEText(
+        'Hello,\n\n'
+        'We received a request to reset the password for your HealthBayan+ account.\n\n'
+        f'Open this link to choose a new password (valid for 15 minutes):\n{reset_url}\n\n'
+        'If you did not request this, you can safely ignore this email.\n'
+    )
+    message['Subject'] = 'Reset your HealthBayan+ password'
+    message['From'] = sender or username
+    message['To'] = to_email
+
+    try:
+        with smtplib.SMTP(server, port, timeout=20) as smtp:
+            smtp.ehlo()
+            if use_tls:
+                smtp.starttls()
+                smtp.ehlo()
+            smtp.login(username, password)
+            smtp.sendmail(sender or username, [to_email], message.as_string())
+        return True, ''
+    except Exception as exc:
+        print(f'Could not send password reset email to {to_email}: {exc}')
+        print(f'Password reset link for {to_email}: {reset_url}')
+        return False, 'The reset email could not be sent. Please try again later.'
+
+
+@app.route('/user/forgot-password', methods=['GET', 'POST'])
+def user_forgot_password():
+    if request.method == 'GET':
+        return send_from_directory(str(TEMPLATES_DIR / 'users'), 'user-forgot-password.html')
+
+    payload = request.get_json(silent=True) or request.form
+    email = (payload.get('email') or '').strip().lower()
+    if not email:
+        return jsonify({'status': 'error', 'message': 'Enter your email address.'}), 400
+
+    generic_message = 'If an account exists for that email, a password reset link has been sent.'
+    conn = get_db()
+    if not conn:
+        return jsonify({'status': 'error', 'message': 'Database is not available.'}), 503
+
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            'SELECT id, email, password_hash FROM users WHERE lower(email) = ? AND is_active = 1 LIMIT 1',
+            (email,),
+        )
+        row = cursor.fetchone()
+    except Error as err:
+        miss = _users_table_missing_response(err)
+        if miss:
+            return miss
+        return jsonify({'status': 'error', 'message': 'Could not process the request.'}), 500
+    finally:
+        cursor.close()
+
+    if not row:
+        return jsonify({'status': 'ok', 'message': generic_message}), 200
+
+    token = _password_reset_serializer().dumps({
+        'uid': row['id'],
+        'email': row['email'],
+        'ph': _password_fingerprint(row['password_hash']),
+    })
+    reset_url = url_for('user_reset_password', token=token, _external=True)
+    _send_password_reset_email(row['email'], reset_url)
+    return jsonify({'status': 'ok', 'message': generic_message}), 200
+
+
+def _reset_link_error_html(message):
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8" />'
+        '<meta name="viewport" content="width=device-width, initial-scale=1" />'
+        '<title>Reset link unavailable — HealthBayan+</title>'
+        '<link rel="stylesheet" href="/static/styles.css?v=20261130" /></head>'
+        '<body class="auth-page"><div class="auth-main"><main class="card card--narrow" role="main">'
+        '<header class="card-header"><h1 class="title">Reset link unavailable</h1>'
+        f'<p class="subtitle">{message}</p></header>'
+        '<div class="footer"><a class="link" href="/user/forgot-password">Request a new reset link</a>'
+        ' <span> or </span><a class="link" href="/user/login">back to sign in</a></div>'
+        '</main></div></body></html>'
+    ), 400
+
+
+@app.route('/user/reset-password/<token>', methods=['GET', 'POST'])
+def user_reset_password(token):
+    try:
+        token_data = _password_reset_serializer().loads(token, max_age=RESET_TOKEN_MAX_AGE)
+    except SignatureExpired:
+        if request.method == 'GET':
+            return _reset_link_error_html('This reset link has expired. Reset links are valid for 15 minutes.')
+        return jsonify({'status': 'error', 'message': 'This reset link has expired.'}), 400
+    except BadSignature:
+        if request.method == 'GET':
+            return _reset_link_error_html('This reset link is invalid.')
+        return jsonify({'status': 'error', 'message': 'This reset link is invalid.'}), 400
+
+    uid = token_data.get('uid')
+    email = (token_data.get('email') or '').strip().lower()
+    fingerprint = token_data.get('ph') or ''
+    if not uid or not email or not fingerprint:
+        if request.method == 'GET':
+            return _reset_link_error_html('This reset link is invalid.')
+        return jsonify({'status': 'error', 'message': 'This reset link is invalid.'}), 400
+
+    conn = get_db()
+    if not conn:
+        return jsonify({'status': 'error', 'message': 'Database is not available.'}), 503
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            'SELECT id, email, password_hash FROM users WHERE id = ? AND lower(email) = ? LIMIT 1',
+            (uid, email),
+        )
+        row = cursor.fetchone()
+    except Error as err:
+        miss = _users_table_missing_response(err)
+        if miss:
+            return miss
+        return jsonify({'status': 'error', 'message': 'Could not verify the reset link.'}), 500
+    finally:
+        cursor.close()
+
+    if not row or _password_fingerprint(row['password_hash']) != fingerprint:
+        if request.method == 'GET':
+            return _reset_link_error_html('This reset link has already been used or is invalid.')
+        return jsonify({'status': 'error', 'message': 'This reset link has already been used or is invalid.'}), 400
+
+    if request.method == 'GET':
+        return send_from_directory(str(TEMPLATES_DIR / 'users'), 'user-reset-password.html')
+
+    payload = request.get_json(silent=True) or request.form
+    password = payload.get('password') or ''
+    confirm_password = payload.get('confirm_password') or ''
+    if len(password) < 6:
+        return jsonify({'status': 'error', 'message': 'Password must be at least 6 characters.'}), 400
+    if password != confirm_password:
+        return jsonify({'status': 'error', 'message': 'Passwords do not match.'}), 400
+
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+            (generate_password_hash(password), uid),
+        )
+        conn.commit()
+    except Error as err:
+        conn.rollback()
+        miss = _users_table_missing_response(err)
+        if miss:
+            return miss
+        return jsonify({'status': 'error', 'message': 'Could not update your password.'}), 500
+    finally:
+        cursor.close()
+
+    return jsonify({'status': 'ok', 'message': 'Your password has been updated. You can sign in now.'}), 200
 
 
 @app.route('/user/profile')
