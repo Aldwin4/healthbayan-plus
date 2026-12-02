@@ -88,6 +88,11 @@
           <div id="adminAiReply" class="announcement-item" hidden></div>
           <div class="user-ai-composer-bottom">
             <div class="user-ai-composer-left">
+              <label class="user-ai-chip user-ai-file-label">
+                Attach
+                <input type="file" id="adminAiFile" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf,text/plain,text/markdown,text/csv,application/json" hidden />
+              </label>
+              <span id="adminAiFileName" class="user-ai-file-name"></span>
               <button type="button" class="btn-secondary btn-sm" id="adminAiClearBtn">Clear</button>
             </div>
             <div class="user-ai-composer-right">
@@ -224,6 +229,8 @@
         var chartCat = null;
         var chartVis = null;
         var adminAiPrompt = document.getElementById("adminAiPrompt");
+        var adminAiFile = document.getElementById("adminAiFile");
+        var adminAiFileName = document.getElementById("adminAiFileName");
         var adminAiAskBtn = document.getElementById("adminAiAskBtn");
         var adminAiClearBtn = document.getElementById("adminAiClearBtn");
         var adminAiStatus = document.getElementById("adminAiStatus");
@@ -548,20 +555,34 @@
         loadHealthStats();
         loadAdminAnnouncements();
 
+        adminAiFile.addEventListener("change", function () {
+          var file = adminAiFile.files && adminAiFile.files[0];
+          adminAiFileName.textContent = file ? file.name : "";
+        });
+
         adminAiAskBtn.addEventListener("click", function () {
           var prompt = adminAiPrompt.value.trim();
-          if (!prompt) {
-            adminAiStatus.textContent = "Enter a question first.";
+          var file = adminAiFile.files && adminAiFile.files[0];
+          if (!prompt && !file) {
+            adminAiStatus.textContent = "Enter a question or attach a file first.";
             return;
           }
           adminAiStatus.textContent = "Thinking...";
           adminAiReply.hidden = true;
-          fetch("/api/ai/gemini", {
+          var options = {
             method: "POST",
             credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ prompt: prompt }),
-          })
+          };
+          if (file) {
+            var form = new FormData();
+            form.append("prompt", prompt);
+            form.append("file", file);
+            options.body = form;
+          } else {
+            options.headers = { "Content-Type": "application/json" };
+            options.body = JSON.stringify({ prompt: prompt });
+          }
+          fetch("/api/ai/gemini", options)
             .then(function (res) {
               return res.json().then(function (data) {
                 return { ok: res.ok, status: res.status, data: data };
@@ -581,6 +602,9 @@
               adminAiReply.hidden = false;
               adminAiReply.classList.add("ai-reply");
               adminAiReply.innerHTML = formatAiReply(result.data.reply || "");
+              adminAiPrompt.value = "";
+              adminAiFile.value = "";
+              adminAiFileName.textContent = "";
             })
             .catch(function () {
               adminAiStatus.textContent = "Network error.";
@@ -589,6 +613,8 @@
 
         adminAiClearBtn.addEventListener("click", function () {
           adminAiPrompt.value = "";
+          adminAiFile.value = "";
+          adminAiFileName.textContent = "";
           adminAiStatus.textContent = "";
           adminAiReply.hidden = true;
           adminAiReply.innerHTML = "";

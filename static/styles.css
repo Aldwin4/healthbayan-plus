@@ -1517,6 +1517,21 @@ body.page-home {
   background: #f8fafc;
 }
 
+.user-ai-file-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.user-ai-file-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--text-muted, #64748b);
+}
+
 .user-profile-shortcut {
   max-width: 100%;
 }

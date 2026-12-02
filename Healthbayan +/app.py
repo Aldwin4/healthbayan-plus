@@ -1,9 +1,11 @@
 from datetime import date, datetime, timedelta
 from io import BytesIO, StringIO
+import base64
 import calendar
 import csv
 import hashlib
 import json
+import mimetypes
 import os
 from pathlib import Path
 from urllib import error as urlerror
@@ -598,6 +600,25 @@ GEMINI_MODEL_CANDIDATES = (
     'models/gemini-1.5-flash-8b',
 )
 GEMINI_API_VERSIONS = ('v1beta', 'v1')
+AI_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+AI_TEXT_MAX_CHARS = 20000
+AI_IMAGE_MIME_TYPES = (
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/heic',
+    'image/heif',
+)
+AI_DOCUMENT_MIME_TYPES = ('application/pdf',)
+AI_TEXT_MIME_TYPES = (
+    'application/json',
+    'application/xml',
+    'application/x-yaml',
+)
+AI_TEXT_EXTENSIONS = (
+    '.txt', '.md', '.csv', '.tsv', '.json', '.xml', '.yaml', '.yml',
+    '.log', '.html', '.htm', '.ini', '.cfg',
+)
 
 
 def normalize_patient_category(value):
@@ -1261,7 +1282,45 @@ def _classify_medical_prompt(prompt):
     return None, 'Could not classify prompt.'
 
 
-def _call_gemini_text(prompt, audience='general'):
+def _build_ai_attachment_part(file_storage):
+    filename = (getattr(file_storage, 'filename', '') or '').strip()
+    if not filename:
+        return None, 'Attached file has no name.'
+    data = file_storage.read(AI_UPLOAD_MAX_BYTES + 1)
+    if not data:
+        return None, 'Attached file is empty.'
+    if len(data) > AI_UPLOAD_MAX_BYTES:
+        return None, 'Attached file is too large. Maximum size is 10 MB.'
+
+    mime_type = (getattr(file_storage, 'mimetype', '') or '').strip().lower()
+    if not mime_type or mime_type == 'application/octet-stream':
+        guessed, _ = mimetypes.guess_type(filename)
+        if guessed:
+            mime_type = guessed.lower()
+    ext = Path(filename).suffix.lower()
+    is_text = (
+        mime_type.startswith('text/')
+        or mime_type in AI_TEXT_MIME_TYPES
+        or ext in AI_TEXT_EXTENSIONS
+    )
+    if is_text:
+        text = data.decode('utf-8', errors='replace')[:AI_TEXT_MAX_CHARS]
+        return {
+            'text': f'Attached file "{filename}" content:\n{text}',
+        }, None
+    if mime_type in AI_IMAGE_MIME_TYPES or mime_type in AI_DOCUMENT_MIME_TYPES:
+        return {
+            'inline_data': {
+                'mime_type': mime_type,
+                'data': base64.b64encode(data).decode('ascii'),
+            },
+        }, None
+    return None, (
+        'Unsupported file type. Attach an image, PDF, or text document.'
+    )
+
+
+def _call_gemini_text(prompt, audience='general', attachment_parts=None):
     system_note = (
         'You are HealthBayan medical assistant. You must answer only health and '
         'medical topics relevant to patients, public health, and barangay clinic workflows. '
@@ -1275,14 +1334,11 @@ def _call_gemini_text(prompt, audience='general'):
     else:
         system_note += ' Audience: user.'
 
+    parts = [{'text': f'{system_note}\n\nUser question: {prompt}'}]
+    if attachment_parts:
+        parts.extend(attachment_parts)
     payload = {
-        'contents': [
-            {
-                'parts': [
-                    {'text': f'{system_note}\n\nUser question: {prompt}'}
-                ]
-            }
-        ],
+        'contents': [{'parts': parts}],
         'generationConfig': {
             'temperature': 0.5,
             'maxOutputTokens': 500,
@@ -1795,31 +1851,51 @@ def api_ai_gemini():
     is_admin = bool(session.get('admin_email'))
     if not is_user and not is_admin:
         return jsonify({'status': 'error', 'message': 'Sign-in required.'}), 401
-    data = request.get_json() or {}
+    is_multipart = bool(request.content_type and 'multipart/form-data' in request.content_type)
+    if is_multipart:
+        data = request.form
+        upload = request.files.get('file') or request.files.get('attachment')
+    else:
+        data = request.get_json(silent=True) or {}
+        upload = None
     prompt = (data.get('prompt') or '').strip()
+    attachment_parts = []
+    if upload is not None and (upload.filename or '').strip():
+        part, upload_err = _build_ai_attachment_part(upload)
+        if upload_err:
+            return jsonify({'status': 'error', 'message': upload_err}), 400
+        attachment_parts.append(part)
+    if not prompt and not attachment_parts:
+        return jsonify({
+            'status': 'error',
+            'message': 'Prompt or attached file is required.',
+        }), 400
     if not prompt:
-        return jsonify({'status': 'error', 'message': 'Prompt is required.'}), 400
-    if _is_greeting_prompt(prompt):
+        prompt = 'Please review the attached file and give health-related guidance.'
+    if not attachment_parts and _is_greeting_prompt(prompt):
         return jsonify({
             'status': 'ok',
             'reply': 'Hello! I can help with health questions. You can ask about symptoms, prevention, medicines, or clinic care.',
         }), 200
-    if not _is_medical_prompt(prompt):
-        return jsonify({
-            'status': 'error',
-            'message': 'Medical questions only. Ask about symptoms, prevention, medicines, clinic care, or public health.',
-        }), 400
-    classified_medical, classify_err = _classify_medical_prompt(prompt)
-    if classify_err:
-        # Fail open to keyword gate only when classifier API is unavailable.
-        print('gemini classifier warning:', classify_err)
-    elif not classified_medical:
-        return jsonify({
-            'status': 'error',
-            'message': 'Medical questions only. Please ask a health-related question.',
-        }), 400
+    if not attachment_parts:
+        if not _is_medical_prompt(prompt):
+            return jsonify({
+                'status': 'error',
+                'message': 'Medical questions only. Ask about symptoms, prevention, medicines, clinic care, or public health.',
+            }), 400
+        classified_medical, classify_err = _classify_medical_prompt(prompt)
+        if classify_err:
+            # Fail open to keyword gate only when classifier API is unavailable.
+            print('gemini classifier warning:', classify_err)
+        elif not classified_medical:
+            return jsonify({
+                'status': 'error',
+                'message': 'Medical questions only. Please ask a health-related question.',
+            }), 400
     audience = 'admin' if is_admin else 'user'
-    text, err = _call_gemini_text(prompt, audience=audience)
+    text, err = _call_gemini_text(
+        prompt, audience=audience, attachment_parts=attachment_parts
+    )
     if err:
         return jsonify({'status': 'error', 'message': err}), 502
     return jsonify({'status': 'ok', 'reply': text}), 200
