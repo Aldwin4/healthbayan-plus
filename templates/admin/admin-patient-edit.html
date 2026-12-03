@@ -135,6 +135,22 @@
             <a href="/admin/patients" class="btn-secondary">Back to list</a>
           </div>
         </form>
+
+        <section class="card card--admin-form visit-logs-card patient-qr-card" id="patientQrCard" hidden>
+          <h2>Patient QR code</h2>
+          <p class="visit-logs-intro">Scan to open this patient's profile.</p>
+          <div class="patient-qr-layout">
+            <div class="patient-qr-box" id="patientQrCode" aria-label="QR code for this patient"></div>
+            <div class="patient-qr-details">
+              <p class="patient-qr-url" id="patientQrUrl"></p>
+              <div class="admin-form-actions">
+                <button type="button" class="btn-secondary btn-sm" id="printQrBtn">Print</button>
+                <button type="button" class="btn-secondary btn-sm" id="copyQrBtn">Copy link</button>
+              </div>
+              <p id="qrStatus" class="admin-status" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
 
@@ -177,6 +193,7 @@
       </button>
     </div>
 
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
       document.getElementById("y").textContent = new Date().getFullYear();
 
@@ -202,6 +219,13 @@
         var openMaternalMonitoringBtn = document.getElementById("openMaternalMonitoringBtn");
         var openElderlyMonitoringBtn = document.getElementById("openElderlyMonitoringBtn");
         var deletePatientBtn = document.getElementById("deletePatientBtn");
+        var patientQrCard = document.getElementById("patientQrCard");
+        var patientQrCode = document.getElementById("patientQrCode");
+        var patientQrUrl = document.getElementById("patientQrUrl");
+        var printQrBtn = document.getElementById("printQrBtn");
+        var copyQrBtn = document.getElementById("copyQrBtn");
+        var qrStatus = document.getElementById("qrStatus");
+        var profileUrl = "";
         openVisitsBtn.href = "/admin/patients/" + encodeURIComponent(patientId) + "/visits";
         openChildMonitoringBtn.href =
           "/admin/patients/" + encodeURIComponent(patientId) + "/monitoring/child";
@@ -209,6 +233,65 @@
           "/admin/patients/" + encodeURIComponent(patientId) + "/monitoring/maternal";
         openElderlyMonitoringBtn.href =
           "/admin/patients/" + encodeURIComponent(patientId) + "/monitoring/elderly";
+
+        function renderPatientQr(url) {
+          patientQrCode.innerHTML = "";
+          if (typeof QRCode === "undefined") {
+            qrStatus.textContent = "QR code library could not be loaded.";
+            return;
+          }
+          new QRCode(patientQrCode, {
+            text: url,
+            width: 180,
+            height: 180,
+            colorDark: "#12332c",
+            colorLight: "#ffffff",
+            correctLevel: QRCode.CorrectLevel.M,
+          });
+          qrStatus.textContent = "";
+        }
+
+        printQrBtn.addEventListener("click", function () {
+          if (!profileUrl) return;
+          document.body.classList.add("qr-print-mode");
+          window.print();
+        });
+
+        window.addEventListener("afterprint", function () {
+          document.body.classList.remove("qr-print-mode");
+        });
+
+        copyQrBtn.addEventListener("click", function () {
+          if (!profileUrl) return;
+
+          function copied() {
+            qrStatus.textContent = "Profile link copied.";
+          }
+
+          function copyFailed() {
+            qrStatus.textContent = "Could not copy the link.";
+          }
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(profileUrl).then(copied, copyFailed);
+            return;
+          }
+
+          var temp = document.createElement("textarea");
+          temp.value = profileUrl;
+          temp.setAttribute("readonly", "");
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+          try {
+            if (document.execCommand("copy")) copied();
+            else copyFailed();
+          } catch (err) {
+            copyFailed();
+          }
+          document.body.removeChild(temp);
+        });
 
         function load() {
           statusEl.textContent = "Loading…";
@@ -229,6 +312,7 @@
                 statusEl.textContent =
                   (result.data && result.data.message) || "Could not load this patient.";
                 form.hidden = true;
+                patientQrCard.hidden = true;
                 return;
               }
               var p = result.data.patient;
@@ -248,10 +332,16 @@
               document.getElementById("fieldBarangay").value = p.barangay || "";
               document.getElementById("fieldNotes").value = p.notes || "";
               statusEl.textContent = "";
+              profileUrl =
+                window.location.origin + "/admin/patients/" + encodeURIComponent(patientId);
+              patientQrUrl.textContent = profileUrl;
+              patientQrCard.hidden = false;
+              renderPatientQr(profileUrl);
             })
             .catch(function () {
               statusEl.textContent = "Network error.";
               form.hidden = true;
+              patientQrCard.hidden = true;
             });
         }
 
@@ -336,6 +426,7 @@
         if (!patientId || !/^\d+$/.test(patientId)) {
           statusEl.textContent = "Invalid patient link.";
           form.hidden = true;
+          patientQrCard.hidden = true;
         } else {
           load();
         }

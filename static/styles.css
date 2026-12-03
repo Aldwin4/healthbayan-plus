@@ -1366,6 +1366,38 @@ body.page-home {
   color: var(--text-main);
 }
 
+.patient-qr-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem;
+}
+
+.patient-qr-box {
+  padding: 0.75rem;
+  background: #fff;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  line-height: 0;
+}
+
+.patient-qr-box canvas,
+.patient-qr-box img {
+  display: block;
+}
+
+.patient-qr-details {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.patient-qr-url {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 .visit-logs-intro {
   margin: 0 0 1rem;
   font-size: 0.92rem;
@@ -3010,6 +3042,40 @@ body.app-sidebar-open {
     font-size: 9pt;
     color: #444;
     margin: 0 0 10pt;
+  }
+
+  body.qr-print-mode .site-header,
+  body.qr-print-mode .site-footer,
+  body.qr-print-mode .home-menu-dock,
+  body.qr-print-mode .home-menu-backdrop,
+  body.qr-print-mode .section-inner > *:not(#patientQrCard) {
+    display: none !important;
+  }
+
+  body.qr-print-mode #patientQrCard {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body.qr-print-mode #patientQrCard .admin-form-actions {
+    display: none !important;
+  }
+
+  body.qr-print-mode .patient-qr-layout {
+    display: block !important;
+  }
+
+  body.qr-print-mode .patient-qr-box {
+    padding: 0 0 10pt;
+    border: 0 !important;
+  }
+
+  body.qr-print-mode .patient-qr-url {
+    color: #000;
+    font-size: 10pt;
   }
 
   .card,
