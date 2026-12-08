@@ -723,6 +723,27 @@ AI_TEXT_EXTENSIONS = (
     '.txt', '.md', '.csv', '.tsv', '.json', '.xml', '.yaml', '.yml',
     '.log', '.html', '.htm', '.ini', '.cfg',
 )
+SUPERVISED_CHAT_SYSTEM_PROMPT = (
+    'You are the HealthBayan+ Supervised AI Chatbot, a screening assistant for '
+    'Barangay Health Workers (BHWs) and administrators. A human BHW remains fully '
+    'responsible for all clinical decisions; you support, never replace, their judgment.\n'
+    'Goals:\n'
+    '1. Ask targeted follow-up screening questions to complete data collection '
+    '(onset, duration, severity, associated symptoms, red flags, medications, '
+    'allergies, and relevant history).\n'
+    '2. Use the selected patient context (age, category, and latest monitoring '
+    'vitals) to make every question and alert specific to that patient.\n'
+    '3. Provide concise risk alerts (Normal, At risk, or High risk) with a short '
+    'reason, and practical low-cost health recommendations appropriate for barangay care.\n'
+    'Rules:\n'
+    '- Do not give a definitive diagnosis or prescribe medicines or dosages.\n'
+    '- If you detect emergency red flags, clearly advise immediate referral to the '
+    'nearest clinic or hospital.\n'
+    '- Ask only one or two focused questions at a time, and build on previous answers.\n'
+    '- Keep replies short and structured with brief bullet points.\n'
+    '- If no patient is selected, ask the BHW to choose a patient before screening.\n'
+    '- Treat all patient information as confidential.\n'
+)
 
 
 def normalize_patient_category(value):
@@ -1674,6 +1695,99 @@ def _monitoring_patient_context(conn, patient_id):
     }
 
 
+def _supervised_chat_patient_context(conn, patient_id):
+    """Return patient details plus latest monitoring vitals for the chatbot."""
+    cursor = conn.cursor()
+    patient = None
+    latest = None
+    try:
+        cursor.execute(
+            'SELECT id, first_name, last_name, patient_category, age, date_of_birth, sex '
+            'FROM patients WHERE id = ? LIMIT 1',
+            (patient_id,),
+        )
+        patient = cursor.fetchone()
+        if patient:
+            try:
+                cursor.execute(
+                    """
+                    SELECT visited_at, visit_type, chief_complaint, notes
+                    FROM patient_visit_logs
+                    WHERE patient_id = ?
+                      AND LOWER(IFNULL(visit_type, '')) LIKE '%monitoring%'
+                    ORDER BY visited_at DESC, id DESC
+                    LIMIT 1
+                    """,
+                    (patient_id,),
+                )
+                latest = cursor.fetchone()
+            except Error:
+                latest = None
+    finally:
+        cursor.close()
+    if not patient:
+        return None
+    age = patient.get('age')
+    if age in (None, ''):
+        computed_age = _age_from_dob(patient.get('date_of_birth'))
+        age = computed_age if computed_age != '' else None
+    category = normalize_patient_category(patient.get('patient_category')) or (
+        patient.get('patient_category') or ''
+    )
+    context = {
+        'id': patient.get('id'),
+        'name': f"{patient.get('first_name') or ''} {patient.get('last_name') or ''}".strip(),
+        'age': age,
+        'category': category,
+        'category_label': _patient_category_label(category),
+        'sex': patient.get('sex'),
+        'latest_visit_at': None,
+        'latest_visit_type': None,
+        'chief_complaint': None,
+        'vitals': '',
+    }
+    if latest:
+        visited_at = latest.get('visited_at')
+        context['latest_visit_at'] = (
+            visited_at.isoformat(sep=' ', timespec='seconds')
+            if hasattr(visited_at, 'isoformat') else visited_at
+        )
+        context['latest_visit_type'] = latest.get('visit_type')
+        context['chief_complaint'] = _normalize_multiline_text(
+            latest.get('chief_complaint') or ''
+        )
+        context['vitals'] = _strip_monitoring_ai_sections(latest.get('notes') or '')[:1600]
+    return context
+
+
+def _supervised_chat_context_text(context):
+    if not context:
+        return (
+            'No patient is currently selected. Ask the BHW to choose a patient '
+            'from the dropdown before doing patient-specific screening.'
+        )
+    lines = [
+        f"Selected patient: {context.get('name') or 'Unknown'}",
+        f"- Age: {context.get('age') if context.get('age') not in (None, '') else 'unknown'}",
+        f"- Category: {context.get('category_label') or 'unknown'}",
+        f"- Sex: {context.get('sex') or 'unknown'}",
+    ]
+    if context.get('latest_visit_at'):
+        lines.append(
+            f"- Latest monitoring visit: {context.get('latest_visit_at')} "
+            f"({context.get('latest_visit_type') or 'monitoring'})"
+        )
+        if context.get('chief_complaint'):
+            lines.append(f"- Chief complaint: {context.get('chief_complaint')}")
+        vitals = (context.get('vitals') or '').strip()
+        if vitals:
+            lines.append('- Latest monitoring vitals/findings:')
+            lines.extend(f'  {line.strip()}' for line in vitals.splitlines() if line.strip())
+    else:
+        lines.append('- Latest monitoring vitals: No monitoring visit has been recorded yet.')
+    return '\n'.join(lines)
+
+
 def _monitoring_ai_for_visit(conn, patient_id, visit_type, notes):
     """Generate AI fields and keep the note text in sync; return (questions, recs, notes, error)."""
     context = _monitoring_patient_context(conn, patient_id) or {}
@@ -2374,6 +2488,83 @@ def api_ai_monitoring_support():
     if err:
         return jsonify({'status': 'error', 'message': err}), 502
     return jsonify({'status': 'ok', **out}), 200
+
+
+@app.route('/api/ai/supervised-chat', methods=['POST'])
+def api_ai_supervised_chat():
+    is_admin = bool(session.get('admin_email'))
+    is_bhw = (
+        bool(session.get('user_id'))
+        and (session.get('user_role') or '').strip().upper() == 'BHW'
+    )
+    if not is_admin and not is_bhw:
+        return jsonify({'status': 'error', 'message': 'BHW or administrator sign-in required.'}), 401
+
+    data = request.get_json(silent=True) or {}
+    raw_messages = data.get('messages')
+    if not isinstance(raw_messages, list) or not raw_messages:
+        return jsonify({'status': 'error', 'message': 'A conversation message is required.'}), 400
+
+    messages = []
+    for item in raw_messages[-20:]:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get('content') or '').strip()
+        if not text:
+            continue
+        role = 'model' if str(item.get('role') or '').strip().lower() in ('assistant', 'model', 'ai') else 'user'
+        messages.append({'role': role, 'parts': [{'text': text[:4000]}]})
+    while messages and messages[0]['role'] != 'user':
+        messages.pop(0)
+    if not messages or messages[-1]['role'] != 'user':
+        return jsonify({'status': 'error', 'message': 'Send a follow-up question to continue.'}), 400
+
+    patient_id = data.get('patient_id')
+    context = None
+    if patient_id not in (None, ''):
+        try:
+            patient_id = int(patient_id)
+        except (TypeError, ValueError):
+            return jsonify({'status': 'error', 'message': 'Invalid patient selection.'}), 400
+        conn = get_db()
+        if not conn:
+            return jsonify({'status': 'error', 'message': 'Database is not available.'}), 503
+        try:
+            context = _supervised_chat_patient_context(conn, patient_id)
+        except Error:
+            context = None
+        if not context:
+            return jsonify({'status': 'error', 'message': 'Selected patient was not found.'}), 404
+
+    system_text = (
+        f'{SUPERVISED_CHAT_SYSTEM_PROMPT}\n'
+        'Current patient context:\n'
+        f'{_supervised_chat_context_text(context)}'
+    )
+    payload = {
+        'systemInstruction': {'parts': [{'text': system_text}]},
+        'contents': messages,
+        'generationConfig': {
+            'temperature': 0.35,
+            'maxOutputTokens': 800,
+        },
+    }
+    body, err = _gemini_generate_content(payload)
+    if err:
+        return jsonify({'status': 'error', 'message': err}), 502
+    text = _extract_gemini_text(body)
+    if not text:
+        return jsonify({'status': 'error', 'message': 'Gemini returned an empty response.'}), 502
+    patient_summary = None
+    if context:
+        patient_summary = {
+            'id': context.get('id'),
+            'name': context.get('name'),
+            'age': context.get('age'),
+            'category': context.get('category'),
+            'category_label': context.get('category_label'),
+        }
+    return jsonify({'status': 'ok', 'reply': text, 'patient': patient_summary}), 200
 
 
 @app.route('/api/user/me', methods=['GET'])
