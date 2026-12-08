@@ -271,6 +271,25 @@
           return items.map(function (item) { return "<div>- " + escapeHtml(item) + "</div>"; }).join("");
         }
 
+        function hasGenerated(items) {
+          if (!items || !items.length) return false;
+          return items.some(function (item) {
+            var text = String(item || "").trim().toLowerCase();
+            return text && text !== "not generated.";
+          });
+        }
+
+        function recordNeedsAi(r) {
+          var parsed = parseNotes(r.notes);
+          var screening = (r.ai_screening_questions && r.ai_screening_questions.length)
+            ? r.ai_screening_questions
+            : parsed.screening;
+          var recommendations = (r.ai_recommendations && r.ai_recommendations.length)
+            ? r.ai_recommendations
+            : parsed.recommendations;
+          return !hasGenerated(screening) || !hasGenerated(recommendations);
+        }
+
         function renderSummary(r) {
           var group = detectCareGroup(r);
           var parsed = parseNotes(r.notes);
@@ -354,6 +373,9 @@
                 .map(function (r) {
                   var cat = (r.patient_category || "adult").toLowerCase();
                   var isSaved = savedId && String(r.id) === String(savedId);
+                  var aiButton = recordNeedsAi(r)
+                    ? '<button type="button" class="btn-secondary btn-sm record-generate-ai-btn" data-record-id="' + escapeHtml(String(r.id)) + '">Generate AI Insights</button> '
+                    : "";
                   return (
                     '<tr data-record-id="' + escapeHtml(String(r.id)) + '"' + (isSaved ? ' style="background: #f0fdfa;"' : "") + ">" +
                     "<td>" + escapeHtml(r.visited_at || "&mdash;") + "</td>" +
@@ -364,6 +386,7 @@
                     "<td>" + renderSummary(r) + "</td>" +
                     "<td>" + escapeHtml(r.recorded_by || "&mdash;") + "</td>" +
                     '<td class="admin-table-action">' +
+                      aiButton +
                       '<button type="button" class="btn-secondary btn-sm record-edit-btn" data-record-id="' + escapeHtml(String(r.id)) + '">Edit</button> ' +
                       '<button type="button" class="btn-secondary btn-sm record-delete-btn" data-record-id="' + escapeHtml(String(r.id)) + '">Delete</button>' +
                     "</td>" +
@@ -377,6 +400,35 @@
                   var id = btn.getAttribute("data-record-id");
                   var found = records.find(function (x) { return String(x.id) === String(id); });
                   if (found) openEditDialog(found);
+                });
+              });
+
+              tbody.querySelectorAll(".record-generate-ai-btn").forEach(function (btn) {
+                btn.addEventListener("click", function () {
+                  var id = btn.getAttribute("data-record-id");
+                  var found = records.find(function (x) { return String(x.id) === String(id); });
+                  if (!found) return;
+                  btn.disabled = true;
+                  statusEl.textContent = "Generating AI insights...";
+                  fetch(
+                    "/api/bhw/patients/" + encodeURIComponent(found.patient_id) +
+                      "/visits/" + encodeURIComponent(id) + "/generate-ai",
+                    { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" } }
+                  )
+                    .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+                    .then(function (result) {
+                      btn.disabled = false;
+                      if (!result.ok || result.data.status !== "ok") {
+                        statusEl.textContent = (result.data && result.data.message) || "Could not generate AI insights.";
+                        return;
+                      }
+                      loadRecords();
+                      statusEl.textContent = result.data.message || "AI insights generated and saved.";
+                    })
+                    .catch(function () {
+                      btn.disabled = false;
+                      statusEl.textContent = "Network error.";
+                    });
                 });
               });
 
