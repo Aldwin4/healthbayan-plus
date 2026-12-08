@@ -284,12 +284,18 @@
           var vitalsHtml = parsed.vitals.length
             ? parsed.vitals.map(function (line) { return "<div>" + escapeHtml(line) + "</div>"; }).join("")
             : "<div>No vitals recorded.</div>";
+          var screening = (r.ai_screening_questions && r.ai_screening_questions.length)
+            ? r.ai_screening_questions
+            : parsed.screening;
+          var recommendations = (r.ai_recommendations && r.ai_recommendations.length)
+            ? r.ai_recommendations
+            : parsed.recommendations;
           return '<details class="record-summary"' + (isSaved ? " open" : "") + ">" +
             "<summary><strong>" + escapeHtml(title) + "</strong> &mdash; " + escapeHtml(statusLabel(status)) + "</summary>" +
             '<div class="record-summary-body">' +
               "<p><strong>Vitals / metrics</strong></p>" + vitalsHtml +
-              "<p><strong>AI-Assisted Screening Questions</strong></p>" + renderList(parsed.screening, "Not generated.") +
-              "<p><strong>AI-Generated Health Recommendations</strong></p>" + renderList(parsed.recommendations, "Not generated.") +
+              "<p><strong>AI-Assisted Screening Questions</strong></p>" + renderList(screening, "Not generated.") +
+              "<p><strong>AI-Generated Health Recommendations</strong></p>" + renderList(recommendations, "Not generated.") +
               "<p><strong>Automated Categorization</strong></p>" +
               "<div>- Status: " + escapeHtml(statusLabel(status)) + "</div>" +
               "<div>- Reason: " + escapeHtml(reason) + "</div>" +

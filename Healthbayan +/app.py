@@ -297,6 +297,8 @@ def _ensure_app_tables(conn):
               visit_type TEXT DEFAULT NULL,
               chief_complaint TEXT DEFAULT NULL,
               notes TEXT,
+              ai_screening_questions TEXT DEFAULT NULL,
+              ai_recommendations TEXT DEFAULT NULL,
               recorded_by TEXT DEFAULT NULL,
               created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
               updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -369,6 +371,8 @@ def _ensure_app_tables(conn):
         cursor.close()
     _ensure_column(conn, 'users', 'age', 'INTEGER DEFAULT NULL')
     _ensure_column(conn, 'patients', 'age', 'INTEGER DEFAULT NULL')
+    _ensure_column(conn, 'patient_visit_logs', 'ai_screening_questions', 'TEXT DEFAULT NULL')
+    _ensure_column(conn, 'patient_visit_logs', 'ai_recommendations', 'TEXT DEFAULT NULL')
     conn.commit()
 
 
@@ -693,12 +697,11 @@ MEDICAL_KEYWORDS = (
 GREETING_WORDS = (
     'hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening',
 )
-GEMINI_MODEL_CANDIDATES = (
-    'models/gemini-2.5-flash',
-    'models/gemini-2.0-flash',
-    'models/gemini-1.5-flash',
-    'models/gemini-1.5-flash-8b',
-)
+GEMINI_MODEL = (os.environ.get('GEMINI_MODEL') or '').strip() or 'gemini-2.5-flash'
+GEMINI_MODEL_CANDIDATES = tuple(dict.fromkeys(
+    model if model.startswith('models/') else f'models/{model}'
+    for model in (GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash')
+))
 GEMINI_API_VERSIONS = ('v1beta', 'v1')
 AI_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 AI_TEXT_MAX_CHARS = 20000
@@ -1519,6 +1522,88 @@ def _call_gemini_monitoring_support(module_name, patient_name, findings):
         'recommendations': [str(x).strip()[:260] for x in recs if str(x).strip()][:5],
         'patient_status': {'category': category, 'reason': reason or 'Based on current findings.'},
     }, None
+
+
+def _call_gemini_monitoring_record_ai(category, visit_type, notes):
+    prompt = (
+        "HealthBayan BHW monitoring record. Reply with STRICT JSON only.\n"
+        'Schema: {"screening_questions":["..."],"recommendations":["..."]}\n'
+        "Rules: 2-4 concise screening questions; 2-4 practical recommendations; "
+        "base them on the category, monitoring type, and vitals/metrics/notes; "
+        "no markdown.\n"
+        f"Category: {category or 'unknown'}\n"
+        f"Monitoring type: {visit_type or 'monitoring'}\n"
+        f"Findings: {(notes or '')[:1200]}"
+    )
+    payload = {
+        'contents': [{'parts': [{'text': prompt}]}],
+        'generationConfig': {
+            'temperature': 0.2,
+            'maxOutputTokens': 400,
+            'responseMimeType': 'application/json',
+        },
+    }
+    body, err = _gemini_generate_content(payload)
+    if err:
+        return None, err
+    text = _extract_gemini_text(body) or ''
+    obj = _extract_json_object(text)
+    if not isinstance(obj, dict):
+        return None, 'AI response format error.'
+    questions = obj.get('screening_questions') or []
+    recs = obj.get('recommendations') or []
+    return {
+        'screening_questions': [str(x).strip()[:200] for x in questions if str(x).strip()][:4],
+        'recommendations': [str(x).strip()[:240] for x in recs if str(x).strip()][:4],
+    }, None
+
+
+def _monitoring_record_ai_fields(category, visit_type, notes):
+    """Generate AI fields for monitoring visits; return JSON strings or (None, None)."""
+    if 'monitoring' not in (visit_type or '').lower():
+        return None, None
+    data, err = _call_gemini_monitoring_record_ai(category, visit_type, notes)
+    if err or not data:
+        return None, None
+    questions = data.get('screening_questions') or []
+    recs = data.get('recommendations') or []
+    return (
+        json.dumps(questions, ensure_ascii=True) if questions else None,
+        json.dumps(recs, ensure_ascii=True) if recs else None,
+    )
+
+
+def _parse_ai_list(value):
+    if isinstance(value, (list, tuple)):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if not value:
+        return []
+    try:
+        data = json.loads(value)
+    except Exception:
+        return [line.strip().lstrip('-').strip() for line in str(value).splitlines() if line.strip()]
+    if isinstance(data, list):
+        return [str(item).strip() for item in data if str(item).strip()]
+    return []
+
+
+def _monitoring_patient_context(conn, patient_id):
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            'SELECT first_name, last_name, patient_category FROM patients WHERE id = ? LIMIT 1',
+            (patient_id,),
+        )
+        row = cursor.fetchone()
+    finally:
+        cursor.close()
+    if not row:
+        return None
+    name = f"{row.get('first_name') or ''} {row.get('last_name') or ''}".strip()
+    return {
+        'name': name,
+        'category': (row.get('patient_category') or '').strip().lower(),
+    }
 
 
 @app.errorhandler(Exception)
@@ -3668,6 +3753,8 @@ def _serialize_monitoring_rows(rows):
         for key in ('chief_complaint', 'notes'):
             if row.get(key):
                 row[key] = _normalize_multiline_text(row[key])
+        row['ai_screening_questions'] = _parse_ai_list(row.get('ai_screening_questions'))
+        row['ai_recommendations'] = _parse_ai_list(row.get('ai_recommendations'))
         row['risk_status'] = _monitoring_risk_from_notes(row.get('notes'))
         row['risk_label'] = MONITORING_RISK_LABELS.get(row['risk_status'], 'Unknown')
     return rows
@@ -3698,7 +3785,8 @@ def _build_monitoring_records_query(q, category, risk_status, limit=None):
         )
         params.extend([term, term, term, q, term, term])
     sql = """
-        SELECT v.id, v.patient_id, v.visited_at, v.visit_type, v.chief_complaint, v.notes, v.recorded_by,
+        SELECT v.id, v.patient_id, v.visited_at, v.visit_type, v.chief_complaint, v.notes,
+               v.ai_screening_questions, v.ai_recommendations, v.recorded_by,
                p.first_name, p.last_name, p.patient_category
         FROM patient_visit_logs v
         JOIN patients p ON p.id = v.patient_id
@@ -4164,15 +4252,21 @@ def api_bhw_patient_visit_create(patient_id):
     chief_complaint = _normalize_multiline_text((data.get('chief_complaint') or '').strip()) or None
     notes = _normalize_multiline_text((data.get('notes') or '').strip()) or None
     recorded_by = (session.get('user_email') or session.get('user_first_name') or 'BHW').strip()
+    context = _monitoring_patient_context(conn, patient_id) or {}
+    ai_questions, ai_recommendations = _monitoring_record_ai_fields(
+        context.get('category'), visit_type, notes
+    )
     cursor = conn.cursor()
     try:
         cursor.execute(
             """
             INSERT INTO patient_visit_logs
-              (patient_id, visited_at, visit_type, chief_complaint, notes, recorded_by)
-            VALUES (?, ?, ?, ?, ?, ?)
+              (patient_id, visited_at, visit_type, chief_complaint, notes,
+               ai_screening_questions, ai_recommendations, recorded_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (patient_id, visited_at, visit_type, chief_complaint, notes, recorded_by),
+            (patient_id, visited_at, visit_type, chief_complaint, notes,
+             ai_questions, ai_recommendations, recorded_by),
         )
         new_id = cursor.lastrowid
         conn.commit()
@@ -4204,6 +4298,10 @@ def api_bhw_patient_visit_update(patient_id, visit_id):
     visit_type = (data.get('visit_type') or '').strip() or None
     chief_complaint = _normalize_multiline_text((data.get('chief_complaint') or '').strip()) or None
     notes = _normalize_multiline_text((data.get('notes') or '').strip()) or None
+    context = _monitoring_patient_context(conn, patient_id) or {}
+    ai_questions, ai_recommendations = _monitoring_record_ai_fields(
+        context.get('category'), visit_type, notes
+    )
     cursor = conn.cursor()
     try:
         cursor.execute(
@@ -4212,10 +4310,13 @@ def api_bhw_patient_visit_update(patient_id, visit_id):
               visited_at = ?,
               visit_type = ?,
               chief_complaint = ?,
-              notes = ?
+              notes = ?,
+              ai_screening_questions = COALESCE(?, ai_screening_questions),
+              ai_recommendations = COALESCE(?, ai_recommendations)
             WHERE id = ? AND patient_id = ?
             """,
-            (visited_at, visit_type, chief_complaint, notes, visit_id, patient_id),
+            (visited_at, visit_type, chief_complaint, notes,
+             ai_questions, ai_recommendations, visit_id, patient_id),
         )
         if cursor.rowcount == 0:
             conn.rollback()
@@ -4390,7 +4491,8 @@ def api_bhw_monitoring_records_list():
         if not q:
             cursor.execute(
                 """
-                SELECT v.id, v.patient_id, v.visited_at, v.visit_type, v.chief_complaint, v.notes, v.recorded_by,
+                SELECT v.id, v.patient_id, v.visited_at, v.visit_type, v.chief_complaint, v.notes,
+                       v.ai_screening_questions, v.ai_recommendations, v.recorded_by,
                        p.first_name, p.last_name, p.patient_category
                 FROM patient_visit_logs v
                 JOIN patients p ON p.id = v.patient_id
@@ -4404,7 +4506,8 @@ def api_bhw_monitoring_records_list():
             term = f'%{q}%'
             cursor.execute(
                 """
-                SELECT v.id, v.patient_id, v.visited_at, v.visit_type, v.chief_complaint, v.notes, v.recorded_by,
+                SELECT v.id, v.patient_id, v.visited_at, v.visit_type, v.chief_complaint, v.notes,
+                       v.ai_screening_questions, v.ai_recommendations, v.recorded_by,
                        p.first_name, p.last_name, p.patient_category
                 FROM patient_visit_logs v
                 JOIN patients p ON p.id = v.patient_id
@@ -4435,6 +4538,8 @@ def api_bhw_monitoring_records_list():
         for key in ('chief_complaint', 'notes'):
             if row.get(key):
                 row[key] = _normalize_multiline_text(row[key])
+        row['ai_screening_questions'] = _parse_ai_list(row.get('ai_screening_questions'))
+        row['ai_recommendations'] = _parse_ai_list(row.get('ai_recommendations'))
         if row.get('visited_at') and hasattr(row['visited_at'], 'isoformat'):
             row['visited_at'] = row['visited_at'].isoformat(sep=' ', timespec='seconds')
     return jsonify({'status': 'ok', 'records': rows}), 200
