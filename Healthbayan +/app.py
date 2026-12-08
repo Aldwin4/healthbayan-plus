@@ -697,10 +697,10 @@ MEDICAL_KEYWORDS = (
 GREETING_WORDS = (
     'hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening',
 )
-GEMINI_MODEL = (os.environ.get('GEMINI_MODEL') or '').strip() or 'gemini-2.5-flash'
+GEMINI_MODEL = (os.environ.get('GEMINI_MODEL') or '').strip() or 'gemini-3.8-flash'
 GEMINI_MODEL_CANDIDATES = tuple(dict.fromkeys(
     model if model.startswith('models/') else f'models/{model}'
-    for model in (GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash')
+    for model in (GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-3.5-flash-lite')
 ))
 GEMINI_API_VERSIONS = ('v1beta', 'v1')
 AI_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
