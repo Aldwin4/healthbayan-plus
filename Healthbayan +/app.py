@@ -4657,21 +4657,23 @@ def api_admin_patient_health_recommendation(patient_id):
 
 @app.route('/api/bhw/patients/<int:patient_id>/health-recommendation', methods=['GET'])
 def api_bhw_patient_health_recommendation(patient_id):
-    if not bhw_must_be_logged_in():
-        return jsonify({'status': 'error', 'message': 'BHW sign-in required.'}), 401
-    conn = get_db()
-    if not conn:
-        return jsonify({
-            'status': 'error',
-            'message': 'Database is not available.',
-        }), 503
     vitals = {}
     latest_visit = None
     context = {}
     try:
+        if not bhw_must_be_logged_in():
+            return jsonify({'status': 'error', 'message': 'BHW sign-in required.'}), 401
+        conn = get_db()
+        if not conn:
+            return jsonify({
+                'status': 'error',
+                'message': 'Database is not available.',
+            }), 503
         if not _patient_exists(patient_id):
             return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
         vitals = _latest_patient_vitals(conn, patient_id) or {}
+        if not isinstance(vitals, dict):
+            vitals = {}
         latest_visit = _latest_health_visit(conn, patient_id)
         if not vitals and not latest_visit:
             return jsonify({
@@ -4681,6 +4683,8 @@ def api_bhw_patient_health_recommendation(patient_id):
                 'message': 'No monitoring vitals have been recorded for this patient yet.',
             }), 200
         context = _monitoring_patient_context(conn, patient_id) or {}
+        if not isinstance(context, dict):
+            context = {}
         findings = {
             'age': context.get('age'),
             'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
@@ -4740,7 +4744,7 @@ def api_bhw_patient_health_recommendation(patient_id):
             }
         return jsonify({
             'status': 'ok',
-            'vitals': vitals or {},
+            'vitals': vitals if isinstance(vitals, dict) else {},
             'recommendation': fallback,
             'ai_available': False,
             'message': 'Personalized guidance is temporarily unavailable; showing a basic recommendation.',
