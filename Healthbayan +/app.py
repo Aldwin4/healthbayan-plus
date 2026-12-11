@@ -1306,6 +1306,15 @@ def _is_greeting_prompt(prompt):
 
 
 def _gemini_generate_content(payload):
+    """Never raise: always return (body, error) so routes can fall back cleanly."""
+    try:
+        return _gemini_generate_content_impl(payload)
+    except Exception as e:
+        app.logger.exception('Gemini helper error: %s', e)
+        return None, 'Gemini service is temporarily unavailable.'
+
+
+def _gemini_generate_content_impl(payload):
     api_key = _gemini_api_key()
     if not api_key:
         return None, 'Gemini API key is not configured on the server.'
@@ -1368,8 +1377,10 @@ def _gemini_generate_content(payload):
 
 
 def _extract_gemini_text(body):
+    if not isinstance(body, dict):
+        return None
     candidates = body.get('candidates') or []
-    if not candidates:
+    if not candidates or not isinstance(candidates[0], dict):
         return None
     parts = ((candidates[0].get('content') or {}).get('parts') or [])
     text = '\n\n'.join([(p.get('text') or '').strip() for p in parts if (p.get('text') or '').strip()]).strip()
@@ -3118,11 +3129,18 @@ def api_ai_gemini():
                 'message': 'Medical questions only. Please ask a health-related question.',
             }), 400
     audience = 'admin' if is_admin else 'user'
-    text, err = _call_gemini_text(
-        prompt, audience=audience, attachment_parts=attachment_parts
-    )
+    try:
+        text, err = _call_gemini_text(
+            prompt, audience=audience, attachment_parts=attachment_parts
+        )
+    except Exception as e:
+        app.logger.exception('Gemini chat error: %s', e)
+        text, err = None, 'Gemini service is temporarily unavailable.'
     if err:
-        return jsonify({'status': 'error', 'message': err}), 502
+        return jsonify({
+            'status': 'error',
+            'message': 'AI assistant is temporarily unavailable. Please try again later.',
+        }), 200
     return jsonify({'status': 'ok', 'reply': text}), 200
 
 
@@ -4624,9 +4642,13 @@ def api_admin_patient_health_recommendation(patient_id):
         findings['recorded_status'] = _monitoring_risk_from_notes(
             _strip_monitoring_ai_sections(latest_visit.get('notes') or '')
         )
-    data, err = _call_gemini_monitoring_support(
-        'Patient health record', context.get('name'), findings
-    )
+    try:
+        data, err = _call_gemini_monitoring_support(
+            'Patient health record', context.get('name'), findings
+        )
+    except Exception as e:
+        app.logger.exception('Gemini recommendation error: %s', e)
+        data, err = None, 'Gemini service is temporarily unavailable.'
     if err or not data:
         return jsonify({
             'status': 'ok',
@@ -4709,9 +4731,13 @@ def api_bhw_patient_health_recommendation(patient_id):
             findings['recorded_status'] = _monitoring_risk_from_notes(
                 _strip_monitoring_ai_sections(latest_visit.get('notes') or '')
             )
-        data, err = _call_gemini_monitoring_support(
-            'Patient health record', context.get('name'), findings
-        )
+        try:
+            data, err = _call_gemini_monitoring_support(
+                'Patient health record', context.get('name'), findings
+            )
+        except Exception as e:
+            app.logger.exception('Gemini recommendation error: %s', e)
+            data, err = None, 'Gemini service is temporarily unavailable.'
         if err or not data:
             return jsonify({
                 'status': 'ok',
