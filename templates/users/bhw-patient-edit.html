@@ -8,10 +8,65 @@
     <link rel="stylesheet" href="/static/styles.css?v=20261130" />
     <style>
       .health-recommendation-card { margin-bottom: 1rem; }
-      .health-recommendation-summary { margin: 0 0 0.75rem; }
-      .health-recommendation-list { margin: 0; padding-left: 1.25rem; }
-      .health-recommendation-list li { margin: 0.35rem 0; }
-      .health-recommendation-disclaimer { margin: 0.9rem 0 0; font-size: 0.85rem; opacity: 0.75; }
+      .health-recommendation-card h2 { margin: 0 0 0.3rem; }
+      .health-recommendation-card .visit-logs-intro { margin: 0 0 0.85rem; }
+      .health-recommendation-card .admin-status { margin: 0 0 0.65rem; }
+      #healthRecommendationBody {
+        display: grid;
+        gap: 0.9rem;
+        line-height: 1.55;
+      }
+      #healthRecommendationBody[hidden] { display: none; }
+      .health-recommendation-vitals {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      .health-recommendation-vital {
+        display: inline-flex;
+        flex-direction: column;
+        gap: 0.12rem;
+        min-width: 6.5rem;
+        padding: 0.5rem 0.7rem;
+        border: 1px solid rgba(15, 118, 110, 0.18);
+        border-radius: 0.65rem;
+        background: rgba(236, 253, 245, 0.7);
+      }
+      .health-recommendation-vital span {
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: var(--text-muted, #64748b);
+      }
+      .health-recommendation-vital strong {
+        font-size: 0.98rem;
+        color: var(--text-main, #0f172a);
+        font-variant-numeric: tabular-nums;
+      }
+      .health-recommendation-summary {
+        margin: 0;
+        padding: 0.7rem 0.85rem;
+        border-left: 3px solid rgba(13, 148, 136, 0.65);
+        border-radius: 0.35rem;
+        background: rgba(240, 253, 250, 0.75);
+        line-height: 1.55;
+      }
+      .health-recommendation-list {
+        margin: 0;
+        padding-left: 1.15rem;
+        display: grid;
+        gap: 0.4rem;
+        line-height: 1.5;
+      }
+      .health-recommendation-list li { margin: 0; padding-left: 0.15rem; }
+      .health-recommendation-list li::marker { color: rgba(13, 148, 136, 0.8); }
+      .health-recommendation-disclaimer {
+        margin: 0.95rem 0 0;
+        font-size: 0.85rem;
+        line-height: 1.45;
+        opacity: 0.75;
+      }
     </style>
   </head>
   <body class="page-home">
@@ -341,6 +396,34 @@
           return value;
         }
 
+        var HEALTH_VITAL_LABELS = [
+          ["blood_pressure", "Blood pressure"],
+          ["heart_rate", "Heart rate"],
+          ["temperature", "Temperature"],
+          ["glucose", "Glucose"],
+          ["weight", "Weight"],
+        ];
+
+        function renderRecommendationVitals(vitals) {
+          if (!vitals) return "";
+          var chips = HEALTH_VITAL_LABELS.map(function (entry) {
+            var value = vitals[entry[0]];
+            if (value === null || value === undefined || value === "") return "";
+            return (
+              '<div class="health-recommendation-vital">' +
+              "<span>" + escapeHtml(entry[1]) + "</span>" +
+              "<strong>" + escapeHtml(value) + "</strong>" +
+              "</div>"
+            );
+          }).filter(Boolean);
+          if (!chips.length) return "";
+          return (
+            '<div class="health-recommendation-vitals" aria-label="Latest recorded vitals">' +
+            chips.join("") +
+            "</div>"
+          );
+        }
+
         function loadHealthRecommendation() {
           healthRecommendationStatus.textContent = "Generating personalized recommendation…";
           healthRecommendationBody.hidden = true;
@@ -374,7 +457,7 @@
                   "No recorded vitals are available yet.";
                 return;
               }
-              var html = "";
+              var html = renderRecommendationVitals(result.data.vitals);
               if (recommendation.summary) {
                 html +=
                   '<p class="health-recommendation-summary">' +

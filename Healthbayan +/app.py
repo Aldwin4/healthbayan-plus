@@ -1656,39 +1656,89 @@ def _monitoring_record_ai_fields(category, visit_type, notes, age=None):
     )
 
 
+_VITAL_LABEL_PATTERN = re.compile(
+    r'^(bp|blood pressure|systolic|systolic pressure|diastolic|diastolic pressure|'
+    r'heart rate|hr|pulse|pr|temperature|temp|weight|wt|glucose|blood sugar|fbs|'
+    r'fasting blood sugar|random blood sugar)\b[\s:\-]+(.+)$',
+    re.I,
+)
+
+
+def _clean_vital_value(value):
+    """Normalise a recorded vital value and reject placeholders."""
+    text = (value or '').strip()
+    if not text:
+        return ''
+    text = re.sub(r'\s+over\s+', '/', text, flags=re.I)
+    if not re.search(r'\d', text):
+        return ''
+    return text
+
+
 def _extract_patient_vitals(notes):
+    """Pull blood pressure, heart rate, temperature, weight, and glucose from notes."""
     vitals = {}
     for raw_line in _normalize_multiline_text(notes or '').split('\n'):
-        line = raw_line.strip().lstrip('-').strip()
+        line = raw_line.strip().lstrip('-*•').strip()
         match = re.match(r'^([^:]{1,40}):\s*(.+)$', line)
-        if not match:
+        label = ''
+        value = ''
+        if match:
+            label = match.group(1).strip().lower()
+            value = match.group(2).strip()
+        else:
+            fallback = _VITAL_LABEL_PATTERN.match(line)
+            if fallback:
+                label = fallback.group(1).strip().lower()
+                value = fallback.group(2).strip()
+        value = _clean_vital_value(value)
+        if not label or not value:
             continue
-        label = match.group(1).strip().lower()
-        value = match.group(2).strip()
-        if not value or value.lower() in ('n/a', 'na', '-', 'none'):
-            continue
-        if label == 'bp' or label.startswith('bp ') or 'blood pressure' in label:
+        if label in ('bp', 'blood pressure') or label.startswith('bp '):
             vitals['blood_pressure'] = value
-        elif label.startswith('heart rate'):
+        elif label in ('systolic', 'systolic pressure', 'bp systolic'):
+            vitals['systolic'] = value
+        elif label in ('diastolic', 'diastolic pressure', 'bp diastolic'):
+            vitals['diastolic'] = value
+        elif label in ('heart rate', 'hr', 'pulse', 'pr') or label.startswith('heart rate'):
             vitals['heart_rate'] = value
-        elif label in ('temperature', 'temperature (c)', 'temp'):
+        elif label in ('temperature', 'temperature (c)', 'temp', 'temp (c)'):
             vitals['temperature'] = value
-        elif label in ('weight', 'weight (kg)'):
+        elif label in ('weight', 'weight (kg)', 'wt'):
             vitals['weight'] = value
-        elif label.startswith('glucose'):
+        elif label in (
+            'glucose',
+            'blood sugar',
+            'fbs',
+            'fasting blood sugar',
+            'random blood sugar',
+        ) or label.startswith('glucose'):
             vitals['glucose'] = value
+
+    systolic = vitals.pop('systolic', None)
+    diastolic = vitals.pop('diastolic', None)
+    if 'blood_pressure' not in vitals and systolic and diastolic:
+        vitals['blood_pressure'] = f'{systolic}/{diastolic}'
     return vitals
 
 
 def _latest_patient_vitals(conn, patient_id, limit=20):
+    """Return the most recent recorded vital for each metric for a patient."""
     cursor = conn.cursor()
     try:
         cursor.execute(
             """
-            SELECT notes
+            SELECT visit_type, notes
             FROM patient_visit_logs
             WHERE patient_id = ?
-            ORDER BY visited_at DESC, id DESC
+              AND IFNULL(notes, '') <> ''
+            ORDER BY
+              CASE
+                WHEN LOWER(IFNULL(visit_type, '')) LIKE '%monitoring%'
+                  OR LOWER(IFNULL(visit_type, '')) LIKE '%vitals%' THEN 0
+                ELSE 1
+              END,
+              visited_at DESC, id DESC
             LIMIT ?
             """,
             (patient_id, limit),
@@ -1700,10 +1750,39 @@ def _latest_patient_vitals(conn, patient_id, limit=20):
         cursor.close()
     vitals = {}
     for row in rows:
-        for key, value in _extract_patient_vitals(row.get('notes') or '').items():
+        notes = _strip_monitoring_ai_sections(row.get('notes') or '')
+        for key, value in _extract_patient_vitals(notes).items():
             if key not in vitals:
                 vitals[key] = value
     return vitals
+
+
+def _latest_health_visit(conn, patient_id):
+    """Return the latest recorded visit so recommendations can fall back to it."""
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT visited_at, visit_type, chief_complaint, notes
+            FROM patient_visit_logs
+            WHERE patient_id = ?
+            ORDER BY
+              CASE
+                WHEN LOWER(IFNULL(visit_type, '')) LIKE '%monitoring%'
+                  OR LOWER(IFNULL(visit_type, '')) LIKE '%vitals%' THEN 0
+                ELSE 1
+              END,
+              visited_at DESC, id DESC
+            LIMIT 1
+            """,
+            (patient_id,),
+        )
+        row = cursor.fetchone()
+    except Error:
+        row = None
+    finally:
+        cursor.close()
+    return row
 
 
 AGE_GROUP_DEFINITIONS = (
@@ -1856,6 +1935,80 @@ def _classify_vitals(vitals):
     }
 
 
+def _local_health_recommendation(vitals, context, latest_visit):
+    """Build a practical recommendation when AI support is unavailable."""
+    risk = _classify_vitals(vitals or {})
+    metrics = risk.get('metrics') or {}
+    status = risk.get('overall') or 'unknown'
+
+    if status == 'unknown':
+        latest_notes = _strip_monitoring_ai_sections((latest_visit or {}).get('notes') or '')
+        note_status = _monitoring_risk_from_notes(latest_notes)
+        status = {
+            'high_risk': 'high',
+            'at_risk': 'elevated',
+            'normal': 'normal',
+        }.get(note_status, 'unknown')
+
+    if status == 'high':
+        summary = 'The latest readings suggest a high-risk result and need prompt follow-up.'
+    elif status == 'elevated':
+        summary = 'Some readings are outside the expected range and should be monitored closely.'
+    elif status == 'normal':
+        summary = 'The latest recorded readings are within the expected range. Continue routine monitoring.'
+    else:
+        summary = 'Keep recording vitals at each visit so trends can be reviewed.'
+
+    recommendations = []
+    bp_level = (metrics.get('bp') or {}).get('level')
+    if bp_level in ('elevated', 'high'):
+        recommendations.append(
+            'Recheck blood pressure after a short rest and repeat the reading if it stays elevated.'
+        )
+        if bp_level == 'high':
+            recommendations.append(
+                'Arrange a same-day referral or consultation for the high blood pressure reading.'
+            )
+        else:
+            recommendations.append(
+                'Advise less salt, regular activity, and a follow-up blood pressure check.'
+            )
+    glucose_level = (metrics.get('glucose') or {}).get('level')
+    if glucose_level in ('elevated', 'high'):
+        recommendations.append(
+            'Review diet and medication adherence, then schedule a fasting glucose follow-up.'
+        )
+    temperature_level = (metrics.get('temperature') or {}).get('level')
+    if temperature_level in ('elevated', 'high'):
+        recommendations.append(
+            'Monitor temperature, encourage fluids, and refer if fever persists or worsens.'
+        )
+    heart_level = (metrics.get('heart_rate') or {}).get('level')
+    if heart_level in ('elevated', 'high'):
+        recommendations.append(
+            'Recheck the resting heart rate and ask about palpitations, dizziness, or chest pain.'
+        )
+    if metrics.get('weight', {}).get('value') is not None:
+        recommendations.append(
+            'Continue tracking weight and nutrition at each monitoring visit.'
+        )
+
+    if not recommendations:
+        if status == 'high':
+            recommendations.append('Refer the patient for prompt clinical assessment today.')
+        elif status == 'elevated':
+            recommendations.append('Schedule a follow-up monitoring visit and recheck the abnormal readings.')
+        else:
+            recommendations.append('Continue routine monitoring and record any new symptoms.')
+
+    category = (context or {}).get('category') if context else ''
+    category_label = _patient_category_label(category) if category else 'Patient'
+    recommendations.append(
+        f'Review the {category_label.lower()} care plan and record any changes in the next visit.'
+    )
+    return {'summary': summary, 'recommendations': recommendations[:5]}
+
+
 def _new_vitals_group(key, label):
     return {
         'key': key,
@@ -1925,6 +2078,9 @@ def _finalize_vitals_group(group):
             'percent': percent,
             'level': _heat_level(percent, total),
         }
+    assessed = group['with_vitals'] or sum(
+        group['risk_counts'].get(key, 0) for key in ('normal', 'elevated', 'high')
+    )
     return {
         'key': group['key'],
         'label': group['label'],
@@ -1933,7 +2089,7 @@ def _finalize_vitals_group(group):
         'risk_counts': group['risk_counts'],
         'averages': averages,
         'flags': flags,
-        'risk_level': _risk_level_from_counts(group['risk_counts'], group['with_vitals']),
+        'risk_level': _risk_level_from_counts(group['risk_counts'], assessed),
     }
 
 
@@ -1966,6 +2122,41 @@ def _apply_vitals_to_group(group, risk):
             group['flags'][key]['flagged'] += 1
 
 
+SITIO_NAME_ALIASES = (
+    ('Sitio Nangka', ('nangka',)),
+    ('Sitio Tambis', ('tambis',)),
+    ('Sitio Pilapil', ('pilapil',)),
+)
+
+
+def _patient_sitio_label(patient):
+    """Map an address/barangay to a known sitio, keeping other labels intact."""
+    address = (patient.get('address_line') or '').strip()
+    barangay = (patient.get('barangay') or '').strip()
+    combined = ' '.join(part for part in (address, barangay) if part).strip()
+    lowered = combined.lower()
+
+    for label, aliases in SITIO_NAME_ALIASES:
+        if any(alias in lowered for alias in aliases):
+            return label
+
+    match = re.search(
+        r'sitio\s+([a-z0-9.\-\']+(?:\s+[a-z0-9.\-\']+){0,2})',
+        combined,
+        re.I,
+    )
+    if match:
+        words = ' '.join(match.group(1).split())
+        if words:
+            return f'Sitio {words.title()}'
+
+    if barangay:
+        return barangay
+    if address:
+        return address
+    return 'Unspecified'
+
+
 def _collect_geographical_health_report(conn):
     """Aggregate latest patient vitals by sitio/barangay, age group, and gender."""
     report = {
@@ -1990,6 +2181,9 @@ def _collect_geographical_health_report(conn):
     age_groups = {key: _new_vitals_group(key, label) for key, label in AGE_GROUP_DEFINITIONS}
     gender_groups = {key: _new_vitals_group(key, label) for key, label in GENDER_DEFINITIONS}
     barangay_groups = {}
+    for sitio_label, _aliases in SITIO_NAME_ALIASES:
+        sitio_key = sitio_label.lower()
+        barangay_groups[sitio_key] = _new_vitals_group(sitio_key, sitio_label)
 
     has_visits = _table_exists(conn, 'patient_visit_logs')
     cursor = conn.cursor()
@@ -2000,7 +2194,7 @@ def _collect_geographical_health_report(conn):
             cursor.execute(
                 """
                 SELECT p.id AS patient_id, p.first_name, p.last_name, p.sex,
-                       p.age, p.date_of_birth, p.barangay,
+                       p.age, p.date_of_birth, p.address_line, p.barangay,
                        v.notes
                 FROM patients p
                 LEFT JOIN patient_visit_logs v ON v.patient_id = p.id
@@ -2012,7 +2206,7 @@ def _collect_geographical_health_report(conn):
             cursor.execute(
                 """
                 SELECT id AS patient_id, first_name, last_name, sex, age,
-                       date_of_birth, barangay
+                       date_of_birth, address_line, barangay
                 FROM patients
                 ORDER BY id ASC
                 """
@@ -2032,12 +2226,16 @@ def _collect_geographical_health_report(conn):
                 'sex': row.get('sex'),
                 'age': row.get('age'),
                 'date_of_birth': row.get('date_of_birth'),
+                'address_line': row.get('address_line'),
                 'barangay': row.get('barangay'),
+                'latest_notes': None,
                 'vitals': {},
             }
-        notes = row.get('notes')
+        notes = _strip_monitoring_ai_sections(row.get('notes') or '')
         if not notes:
             continue
+        if patients[patient_id]['latest_notes'] is None:
+            patients[patient_id]['latest_notes'] = notes
         for key, value in _extract_patient_vitals(notes).items():
             if key not in patients[patient_id]['vitals']:
                 patients[patient_id]['vitals'][key] = value
@@ -2050,14 +2248,21 @@ def _collect_geographical_health_report(conn):
         age_key = _age_group_key(age_value)
         gender_key = _gender_key(patient.get('sex'))
 
-        barangay_label = (patient.get('barangay') or '').strip()
-        if not barangay_label:
-            barangay_label = 'Unspecified'
-        barangay_key = barangay_label.lower()
-        if barangay_key not in barangay_groups:
-            barangay_groups[barangay_key] = _new_vitals_group(barangay_key, barangay_label)
+        sitio_label = _patient_sitio_label(patient)
+        sitio_key = sitio_label.lower()
+        if sitio_key not in barangay_groups:
+            barangay_groups[sitio_key] = _new_vitals_group(sitio_key, sitio_label)
 
         risk = _classify_vitals(patient.get('vitals') or {})
+        if risk['overall'] == 'unknown':
+            note_status = _monitoring_risk_from_notes(patient.get('latest_notes'))
+            fallback = {
+                'high_risk': 'high',
+                'at_risk': 'elevated',
+                'normal': 'normal',
+            }.get(note_status)
+            if fallback:
+                risk['overall'] = fallback
         report['totals']['patients'] += 1
         report['totals']['risk_counts'][risk['overall']] += 1
         if any(
@@ -2068,7 +2273,7 @@ def _collect_geographical_health_report(conn):
 
         _apply_vitals_to_group(age_groups[age_key], risk)
         _apply_vitals_to_group(gender_groups[gender_key], risk)
-        _apply_vitals_to_group(barangay_groups[barangay_key], risk)
+        _apply_vitals_to_group(barangay_groups[sitio_key], risk)
 
     def sorted_groups(groups):
         return sorted(
@@ -4392,7 +4597,8 @@ def api_admin_patient_health_recommendation(patient_id):
     if not _patient_exists(patient_id):
         return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
     vitals = _latest_patient_vitals(conn, patient_id)
-    if not vitals:
+    latest_visit = _latest_health_visit(conn, patient_id)
+    if not vitals and not latest_visit:
         return jsonify({
             'status': 'ok',
             'recommendation': None,
@@ -4405,19 +4611,47 @@ def api_admin_patient_health_recommendation(patient_id):
         'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
         'vitals': vitals,
     }
+    if latest_visit:
+        visited_at = latest_visit.get('visited_at')
+        findings['latest_visit_type'] = latest_visit.get('visit_type')
+        findings['latest_visit_at'] = (
+            visited_at.isoformat(sep=' ', timespec='seconds')
+            if hasattr(visited_at, 'isoformat') else visited_at
+        )
+        findings['latest_findings'] = _strip_monitoring_ai_sections(
+            latest_visit.get('notes') or ''
+        )[:1200]
+        findings['recorded_status'] = _monitoring_risk_from_notes(
+            _strip_monitoring_ai_sections(latest_visit.get('notes') or '')
+        )
     data, err = _call_gemini_monitoring_support(
         'Patient health record', context.get('name'), findings
     )
-    if err:
-        return jsonify({'status': 'error', 'message': err, 'vitals': vitals}), 502
+    if err or not data:
+        return jsonify({
+            'status': 'ok',
+            'vitals': vitals,
+            'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+            'ai_available': False,
+        }), 200
     status = data.get('patient_status') or {}
+    recommendations = data.get('recommendations') or []
+    summary = status.get('reason') or ''
+    if not recommendations and not summary:
+        return jsonify({
+            'status': 'ok',
+            'vitals': vitals,
+            'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+            'ai_available': False,
+        }), 200
     return jsonify({
         'status': 'ok',
         'vitals': vitals,
         'recommendation': {
-            'summary': status.get('reason') or '',
-            'recommendations': data.get('recommendations') or [],
+            'summary': summary,
+            'recommendations': recommendations,
         },
+        'ai_available': True,
     }), 200
 
 
@@ -4434,7 +4668,8 @@ def api_bhw_patient_health_recommendation(patient_id):
     if not _patient_exists(patient_id):
         return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
     vitals = _latest_patient_vitals(conn, patient_id)
-    if not vitals:
+    latest_visit = _latest_health_visit(conn, patient_id)
+    if not vitals and not latest_visit:
         return jsonify({
             'status': 'ok',
             'recommendation': None,
@@ -4447,19 +4682,47 @@ def api_bhw_patient_health_recommendation(patient_id):
         'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
         'vitals': vitals,
     }
+    if latest_visit:
+        visited_at = latest_visit.get('visited_at')
+        findings['latest_visit_type'] = latest_visit.get('visit_type')
+        findings['latest_visit_at'] = (
+            visited_at.isoformat(sep=' ', timespec='seconds')
+            if hasattr(visited_at, 'isoformat') else visited_at
+        )
+        findings['latest_findings'] = _strip_monitoring_ai_sections(
+            latest_visit.get('notes') or ''
+        )[:1200]
+        findings['recorded_status'] = _monitoring_risk_from_notes(
+            _strip_monitoring_ai_sections(latest_visit.get('notes') or '')
+        )
     data, err = _call_gemini_monitoring_support(
         'Patient health record', context.get('name'), findings
     )
-    if err:
-        return jsonify({'status': 'error', 'message': err, 'vitals': vitals}), 502
+    if err or not data:
+        return jsonify({
+            'status': 'ok',
+            'vitals': vitals,
+            'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+            'ai_available': False,
+        }), 200
     status = data.get('patient_status') or {}
+    recommendations = data.get('recommendations') or []
+    summary = status.get('reason') or ''
+    if not recommendations and not summary:
+        return jsonify({
+            'status': 'ok',
+            'vitals': vitals,
+            'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+            'ai_available': False,
+        }), 200
     return jsonify({
         'status': 'ok',
         'vitals': vitals,
         'recommendation': {
-            'summary': status.get('reason') or '',
-            'recommendations': data.get('recommendations') or [],
+            'summary': summary,
+            'recommendations': recommendations,
         },
+        'ai_available': True,
     }), 200
 
 

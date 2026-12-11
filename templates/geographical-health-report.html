@@ -67,6 +67,34 @@
         background: #fee2e2;
         color: #991b1b;
       }
+      .geo-num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .geo-group-table td,
+      .geo-group-table th {
+        vertical-align: middle;
+      }
+      .geo-group-table td:first-child {
+        min-width: 9.5rem;
+      }
+      .geo-heatmap-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+      }
+      .geo-heatmap-table th,
+      .geo-heatmap-table td {
+        padding: 0.62rem 0.58rem;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+        vertical-align: middle;
+      }
+      .geo-heatmap-table thead th {
+        background: rgba(241, 245, 249, 0.85);
+        font-size: 0.76rem;
+        line-height: 1.25;
+      }
       .geo-heatmap-table td {
         text-align: center;
         min-width: 84px;
@@ -78,17 +106,28 @@
       .geo-heatmap-table td:nth-child(4) {
         text-align: left;
       }
+      .geo-heatmap-table td:nth-child(2),
+      .geo-heatmap-table td:nth-child(3) {
+        white-space: nowrap;
+      }
+      .geo-heatmap-table tbody tr:last-child td {
+        border-bottom: none;
+      }
       .geo-heat {
         font-variant-numeric: tabular-nums;
+        box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
       }
       .geo-heat strong {
         display: block;
-        font-size: 0.9rem;
+        font-size: 0.92rem;
+        line-height: 1.15;
       }
       .geo-heat-sub {
         display: block;
+        margin-top: 0.14rem;
         font-size: 0.68rem;
-        opacity: 0.75;
+        line-height: 1.15;
+        opacity: 0.8;
       }
       .geo-heat--none {
         background: #f8fafc;
@@ -259,17 +298,17 @@
 
           <h3 class="admin-chart-title">By sitio / barangay</h3>
           <div class="admin-table-wrap">
-            <table class="admin-table">
+            <table class="admin-table geo-group-table">
               <thead>
                 <tr>
                   <th scope="col">Sitio / Barangay</th>
-                  <th scope="col">Patients</th>
-                  <th scope="col">With vitals</th>
-                  <th scope="col">Avg BP</th>
-                  <th scope="col">Avg HR (bpm)</th>
-                  <th scope="col">Avg temp (°C)</th>
-                  <th scope="col">Avg glucose (mg/dL)</th>
-                  <th scope="col">Avg weight (kg)</th>
+                  <th scope="col" class="geo-num">Patients</th>
+                  <th scope="col" class="geo-num">With vitals</th>
+                  <th scope="col" class="geo-num">Avg BP</th>
+                  <th scope="col" class="geo-num">Avg HR (bpm)</th>
+                  <th scope="col" class="geo-num">Avg temp (°C)</th>
+                  <th scope="col" class="geo-num">Avg glucose (mg/dL)</th>
+                  <th scope="col" class="geo-num">Avg weight (kg)</th>
                   <th scope="col">Risk mix</th>
                 </tr>
               </thead>
@@ -283,17 +322,17 @@
 
           <h3 class="admin-chart-title" style="margin-top: 1.5rem">By age group</h3>
           <div class="admin-table-wrap">
-            <table class="admin-table">
+            <table class="admin-table geo-group-table">
               <thead>
                 <tr>
                   <th scope="col">Age group</th>
-                  <th scope="col">Patients</th>
-                  <th scope="col">With vitals</th>
-                  <th scope="col">Avg BP</th>
-                  <th scope="col">Avg HR (bpm)</th>
-                  <th scope="col">Avg temp (°C)</th>
-                  <th scope="col">Avg glucose (mg/dL)</th>
-                  <th scope="col">Avg weight (kg)</th>
+                  <th scope="col" class="geo-num">Patients</th>
+                  <th scope="col" class="geo-num">With vitals</th>
+                  <th scope="col" class="geo-num">Avg BP</th>
+                  <th scope="col" class="geo-num">Avg HR (bpm)</th>
+                  <th scope="col" class="geo-num">Avg temp (°C)</th>
+                  <th scope="col" class="geo-num">Avg glucose (mg/dL)</th>
+                  <th scope="col" class="geo-num">Avg weight (kg)</th>
                   <th scope="col">Risk mix</th>
                 </tr>
               </thead>
@@ -307,17 +346,17 @@
 
           <h3 class="admin-chart-title" style="margin-top: 1.5rem">By gender</h3>
           <div class="admin-table-wrap">
-            <table class="admin-table">
+            <table class="admin-table geo-group-table">
               <thead>
                 <tr>
                   <th scope="col">Gender</th>
-                  <th scope="col">Patients</th>
-                  <th scope="col">With vitals</th>
-                  <th scope="col">Avg BP</th>
-                  <th scope="col">Avg HR (bpm)</th>
-                  <th scope="col">Avg temp (°C)</th>
-                  <th scope="col">Avg glucose (mg/dL)</th>
-                  <th scope="col">Avg weight (kg)</th>
+                  <th scope="col" class="geo-num">Patients</th>
+                  <th scope="col" class="geo-num">With vitals</th>
+                  <th scope="col" class="geo-num">Avg BP</th>
+                  <th scope="col" class="geo-num">Avg HR (bpm)</th>
+                  <th scope="col" class="geo-num">Avg temp (°C)</th>
+                  <th scope="col" class="geo-num">Avg glucose (mg/dL)</th>
+                  <th scope="col" class="geo-num">Avg weight (kg)</th>
                   <th scope="col">Risk mix</th>
                 </tr>
               </thead>
@@ -459,25 +498,25 @@
                 "<td><strong>" +
                 escapeHtml(group.label) +
                 "</strong></td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 (group.patient_count || 0) +
                 "</td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 (group.with_vitals || 0) +
                 "</td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 bpText(avg) +
                 "</td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 fmt(avg.heart_rate) +
                 "</td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 fmt(avg.temperature) +
                 "</td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 fmt(avg.glucose) +
                 "</td>" +
-                "<td>" +
+                '<td class="geo-num">' +
                 fmt(avg.weight) +
                 "</td>" +
                 "<td>" +
