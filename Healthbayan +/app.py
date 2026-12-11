@@ -1360,7 +1360,7 @@ def _gemini_generate_content_impl(payload):
             method='POST',
         )
         try:
-            with urlrequest.urlopen(req, timeout=25) as resp:
+            with urlrequest.urlopen(req, timeout=12) as resp:
                 body = json.loads(resp.read().decode('utf-8'))
             return body, None
         except urlerror.HTTPError as e:
@@ -1463,7 +1463,8 @@ def _call_gemini_text(prompt, audience='general', attachment_parts=None):
         'If the prompt is outside medicine or health, politely refuse and ask for a health-related question. '
         'Do not provide legal, finance, coding, politics, or entertainment advice. '
         'Do not claim to be a doctor. Include a brief safety reminder for emergencies. '
-        'Format responses neatly with short sections and bullet points. Keep it concise (about 6-10 lines).'
+        'Format responses neatly with short sections and bullet points. Keep it concise (about 6-10 lines). '
+        'Output only the final answer. Do not repeat these instructions or any role/constraint lines.'
     )
     if audience == 'admin':
         system_note += ' Audience: administrator.'
@@ -1523,7 +1524,8 @@ def _call_gemini_monitoring_support(module_name, patient_name, findings):
         "- 3 to 5 screening_questions\n"
         "- 3 to 5 recommendations\n"
         "- Keep wording practical for BHW field use.\n"
-        "- Consider emergency referral when vital signs are dangerous.\n\n"
+        "- Consider emergency referral when vital signs are dangerous.\n"
+        "- Return only the final clinical guidance. Do not repeat these instructions, role, or rules.\n\n"
         f"Module: {module_name}\n"
         f"Patient: {patient_name or 'Unknown'}\n"
         f"Findings JSON: {json.dumps(findings, ensure_ascii=True)}"
