@@ -4421,6 +4421,48 @@ def api_admin_patient_health_recommendation(patient_id):
     }), 200
 
 
+@app.route('/api/bhw/patients/<int:patient_id>/health-recommendation', methods=['GET'])
+def api_bhw_patient_health_recommendation(patient_id):
+    if not bhw_must_be_logged_in():
+        return jsonify({'status': 'error', 'message': 'BHW sign-in required.'}), 401
+    conn = get_db()
+    if not conn:
+        return jsonify({
+            'status': 'error',
+            'message': 'Database is not available.',
+        }), 503
+    if not _patient_exists(patient_id):
+        return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
+    vitals = _latest_patient_vitals(conn, patient_id)
+    if not vitals:
+        return jsonify({
+            'status': 'ok',
+            'recommendation': None,
+            'vitals': {},
+            'message': 'No monitoring vitals have been recorded for this patient yet.',
+        }), 200
+    context = _monitoring_patient_context(conn, patient_id) or {}
+    findings = {
+        'age': context.get('age'),
+        'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
+        'vitals': vitals,
+    }
+    data, err = _call_gemini_monitoring_support(
+        'Patient health record', context.get('name'), findings
+    )
+    if err:
+        return jsonify({'status': 'error', 'message': err, 'vitals': vitals}), 502
+    status = data.get('patient_status') or {}
+    return jsonify({
+        'status': 'ok',
+        'vitals': vitals,
+        'recommendation': {
+            'summary': status.get('reason') or '',
+            'recommendations': data.get('recommendations') or [],
+        },
+    }), 200
+
+
 @app.route('/api/admin/patients/<int:patient_id>/visits', methods=['POST'])
 def api_admin_patient_visit_create(patient_id):
     if not admin_must_be_logged_in():

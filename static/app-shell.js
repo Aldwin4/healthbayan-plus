@@ -375,12 +375,14 @@
           ["Dashboard", "/admin/homepage"],
           ["Patients", "/admin/patients"],
           ["Monitoring visits", "/admin/monitoring-records"],
+          ["Geographical report", "/admin/reports/geographical-health"],
           ["Announcements", "/admin/announcements"],
         ]
       : [
           ["Dashboard", "/homepage"],
           ["Patients", "/bhw/patients"],
           ["Monitoring visits", "/bhw/monitoring-records"],
+          ["Geographical report", "/bhw/reports/geographical-health"],
           ["Immunization", "/bhw/immunizations"],
           ["Announcements", "/homepage#userAnnouncementCard"],
           ["Settings", "/user/settings"],

@@ -6,6 +6,13 @@
     <title>Visit logs — Admin — HealthBayan+</title>
     <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
     <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+    <style>
+      .health-recommendation-card { margin-bottom: 1rem; }
+      .health-recommendation-summary { margin: 0 0 0.75rem; }
+      .health-recommendation-list { margin: 0; padding-left: 1.25rem; }
+      .health-recommendation-list li { margin: 0.35rem 0; }
+      .health-recommendation-disclaimer { margin: 0.9rem 0 0; font-size: 0.85rem; opacity: 0.75; }
+    </style>
   </head>
   <body class="page-home page-admin-home">
     <header class="site-header">
@@ -49,6 +56,26 @@
           hidden
         ></div>
         <p id="visitLogsStatus" class="admin-status" role="status" aria-live="polite"></p>
+
+        <section class="card card--admin-form health-recommendation-card" id="healthRecommendationCard">
+          <h2>Personalized Health Recommendation</h2>
+          <p class="visit-logs-intro">
+            AI-generated guidance based on this patient's latest recorded vitals.
+          </p>
+          <p
+            id="healthRecommendationStatus"
+            class="admin-status"
+            role="status"
+            aria-live="polite"
+          >
+            Loading recommendation…
+          </p>
+          <div id="healthRecommendationBody" hidden></div>
+          <p class="health-recommendation-disclaimer">
+            AI-generated for BHW guidance only. It is not a diagnosis or a substitute for
+            professional medical care.
+          </p>
+        </section>
 
         <section class="card card--admin-form visit-logs-card">
           <div class="admin-table-wrap">
@@ -128,6 +155,8 @@
         var visitFormHeading = document.getElementById("visitFormHeading");
         var visitSubmitBtn = document.getElementById("visitSubmitBtn");
         var visitCancelEditBtn = document.getElementById("visitCancelEditBtn");
+        var healthRecommendationStatus = document.getElementById("healthRecommendationStatus");
+        var healthRecommendationBody = document.getElementById("healthRecommendationBody");
 
         backToEditLink.href = "/admin/patients/" + encodeURIComponent(patientId);
 
@@ -173,6 +202,70 @@
           if (!flashEl) return;
           flashEl.hidden = false;
           flashEl.textContent = message;
+        }
+
+        function loadHealthRecommendation() {
+          healthRecommendationStatus.textContent = "Generating personalized recommendation…";
+          healthRecommendationBody.hidden = true;
+          healthRecommendationBody.innerHTML = "";
+          fetch(
+            "/api/admin/patients/" +
+              encodeURIComponent(patientId) +
+              "/health-recommendation",
+            { credentials: "same-origin" }
+          )
+            .then(function (res) {
+              return res.json().then(function (data) {
+                return { ok: res.ok, status: res.status, data: data };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = "/admin/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                healthRecommendationStatus.textContent =
+                  (result.data && result.data.message) ||
+                  "Could not generate a recommendation.";
+                return;
+              }
+              var recommendation = result.data.recommendation;
+              if (!recommendation) {
+                healthRecommendationStatus.textContent =
+                  (result.data && result.data.message) ||
+                  "No recorded vitals are available yet.";
+                return;
+              }
+              var html = "";
+              if (recommendation.summary) {
+                html +=
+                  '<p class="health-recommendation-summary">' +
+                  escapeHtml(recommendation.summary) +
+                  "</p>";
+              }
+              var items = recommendation.recommendations || [];
+              if (items.length) {
+                html +=
+                  '<ul class="health-recommendation-list">' +
+                  items
+                    .map(function (item) {
+                      return "<li>" + escapeHtml(item) + "</li>";
+                    })
+                    .join("") +
+                  "</ul>";
+              }
+              if (!html) {
+                healthRecommendationStatus.textContent = "No recommendation available.";
+                return;
+              }
+              healthRecommendationStatus.textContent = "";
+              healthRecommendationBody.innerHTML = html;
+              healthRecommendationBody.hidden = false;
+            })
+            .catch(function () {
+              healthRecommendationStatus.textContent = "Network error.";
+            });
         }
 
         function beginEditVisit(v) {
@@ -401,10 +494,12 @@
           statusEl.textContent = "Invalid patient link.";
           patientLabel.textContent = "Please return to the patient list and open a valid record.";
           visitLogForm.hidden = true;
+          document.getElementById("healthRecommendationCard").hidden = true;
         } else {
           loadPatientLabel();
           resetVisitFormForNew();
           loadVisits();
+          loadHealthRecommendation();
         }
       })();
     </script>

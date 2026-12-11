@@ -1,0 +1,780 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Geographical Health Report — HealthBayan+</title>
+    <link rel="icon" type="image/svg+xml" href="/static/healthbayan-logo-simple.svg" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261130" />
+    <style>
+      .geo-report-section {
+        margin-top: 2rem;
+      }
+      .geo-report-section h2 {
+        margin: 0 0 0.35rem;
+        font-size: 1.2rem;
+        color: var(--text-main);
+      }
+      .geo-report-caption {
+        margin: 0 0 0.9rem;
+        font-size: 0.88rem;
+        color: var(--text-muted);
+        line-height: 1.45;
+      }
+      .geo-risk-mix {
+        white-space: nowrap;
+        font-size: 0.82rem;
+        line-height: 1.6;
+      }
+      .geo-risk-normal {
+        color: #166534;
+        font-weight: 600;
+      }
+      .geo-risk-elevated {
+        color: #b45309;
+        font-weight: 600;
+      }
+      .geo-risk-high {
+        color: #b91c1c;
+        font-weight: 600;
+      }
+      .geo-risk-badge {
+        display: inline-block;
+        padding: 0.18rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .geo-risk--none {
+        background: #f1f5f9;
+        color: #475569;
+      }
+      .geo-risk--normal {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .geo-risk--low {
+        background: #ecfdf5;
+        color: #047857;
+      }
+      .geo-risk--moderate {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .geo-risk--high {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .geo-heatmap-table td {
+        text-align: center;
+        min-width: 84px;
+        transition: background 0.15s ease;
+      }
+      .geo-heatmap-table td:first-child,
+      .geo-heatmap-table td:nth-child(2),
+      .geo-heatmap-table td:nth-child(3),
+      .geo-heatmap-table td:nth-child(4) {
+        text-align: left;
+      }
+      .geo-heat {
+        font-variant-numeric: tabular-nums;
+      }
+      .geo-heat strong {
+        display: block;
+        font-size: 0.9rem;
+      }
+      .geo-heat-sub {
+        display: block;
+        font-size: 0.68rem;
+        opacity: 0.75;
+      }
+      .geo-heat--none {
+        background: #f8fafc;
+        color: #94a3b8;
+      }
+      .geo-heat--low {
+        background: #ecfdf5;
+        color: #047857;
+      }
+      .geo-heat--moderate {
+        background: #fde68a;
+        color: #78350f;
+      }
+      .geo-heat--high {
+        background: #fecaca;
+        color: #7f1d1d;
+      }
+      .geo-heat-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem 1.1rem;
+        margin-top: 0.85rem;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+      }
+      .geo-heat-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+      .geo-swatch {
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        display: inline-block;
+      }
+      @media print {
+        .geo-heatmap-table td {
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body class="page-home">
+    <script>
+      (function () {
+        if (window.location.pathname.indexOf("/admin/") === 0) {
+          document.body.classList.add("page-admin-home");
+        }
+      })();
+    </script>
+    <header class="site-header">
+      <nav class="nav-inner" aria-label="Main navigation">
+        <button
+          type="button"
+          id="sidebarToggleBtn"
+          class="nav-toggle-btn"
+          aria-expanded="false"
+          aria-controls="appSidebar"
+          aria-label="Open navigation menu"
+        >
+          <span class="nav-toggle-line" aria-hidden="true"></span>
+          <span class="nav-toggle-line" aria-hidden="true"></span>
+          <span class="nav-toggle-line" aria-hidden="true"></span>
+        </button>
+        <a class="brand" href="/homepage" id="reportBrandLink">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>HealthBayan +</span>
+        </a>
+        <div class="nav-admin-toolbar">
+          <span class="nav-admin-badge" id="reportRoleBadge">Report</span>
+        </div>
+      </nav>
+    </header>
+
+    <main class="section section-alt">
+      <div class="section-inner">
+        <p class="admin-back">
+          <a id="reportBackLink" href="/homepage">&larr; Back to homepage</a>
+        </p>
+
+        <div class="admin-section-head">
+          <div>
+            <h1>Geographical Health Report</h1>
+            <p class="section-intro">
+              Latest patient vitals aggregated by sitio/barangay, age group, and
+              gender. Risk levels follow the monitoring thresholds used by the
+              BHW monitoring forms.
+            </p>
+          </div>
+          <div class="admin-export-actions no-print">
+            <button type="button" class="btn-primary btn-sm" id="reportPrintBtn">
+              Print / Save PDF
+            </button>
+          </div>
+        </div>
+
+        <p id="reportStatus" class="admin-status" role="status" aria-live="polite">
+          Loading report…
+        </p>
+        <p id="reportMeta" class="print-only print-meta"></p>
+
+        <section class="admin-stats-kpis" aria-label="Report highlights">
+          <article class="admin-stat-card">
+            <p class="admin-stat-label">Patients</p>
+            <p class="admin-stat-value" id="kpiPatients">—</p>
+          </article>
+          <article class="admin-stat-card">
+            <p class="admin-stat-label">With vitals on record</p>
+            <p class="admin-stat-value" id="kpiWithVitals">—</p>
+          </article>
+          <article class="admin-stat-card">
+            <p class="admin-stat-label">High-risk patients</p>
+            <p class="admin-stat-value" id="kpiHighRisk">—</p>
+          </article>
+          <article class="admin-stat-card">
+            <p class="admin-stat-label">Elevated-risk patients</p>
+            <p class="admin-stat-value" id="kpiElevated">—</p>
+          </article>
+          <article class="admin-stat-card">
+            <p class="admin-stat-label">Sitios / barangays</p>
+            <p class="admin-stat-value" id="kpiSitios">—</p>
+          </article>
+        </section>
+
+        <section class="geo-report-section" aria-labelledby="chartsHeading">
+          <h2 id="chartsHeading">Health levels at a glance</h2>
+          <p class="geo-report-caption">
+            Average blood pressure and heart rate per sitio, plus the number of
+            patients in each risk band.
+          </p>
+          <div class="admin-stats-charts">
+            <div class="admin-chart-card">
+              <h3 class="admin-chart-title">Average BP and heart rate by sitio</h3>
+              <p class="admin-chart-caption">
+                Grouped averages from the latest recorded vitals
+              </p>
+              <div class="admin-chart-canvas-wrap">
+                <canvas
+                  id="chartVitalsBySitio"
+                  aria-label="Chart: average blood pressure and heart rate by sitio"
+                ></canvas>
+              </div>
+            </div>
+            <div class="admin-chart-card">
+              <h3 class="admin-chart-title">Risk levels by sitio</h3>
+              <p class="admin-chart-caption">
+                Patients grouped by overall vital-sign risk
+              </p>
+              <div class="admin-chart-canvas-wrap">
+                <canvas
+                  id="chartRiskBySitio"
+                  aria-label="Chart: risk levels by sitio"
+                ></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="geo-report-section" aria-labelledby="summaryHeading">
+          <h2 id="summaryHeading">Statistical summary</h2>
+          <p class="geo-report-caption">
+            Counts and averages per group. Averages are computed from the latest
+            reading available for each patient in that group.
+          </p>
+
+          <h3 class="admin-chart-title">By sitio / barangay</h3>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Sitio / Barangay</th>
+                  <th scope="col">Patients</th>
+                  <th scope="col">With vitals</th>
+                  <th scope="col">Avg BP</th>
+                  <th scope="col">Avg HR (bpm)</th>
+                  <th scope="col">Avg temp (°C)</th>
+                  <th scope="col">Avg glucose (mg/dL)</th>
+                  <th scope="col">Avg weight (kg)</th>
+                  <th scope="col">Risk mix</th>
+                </tr>
+              </thead>
+              <tbody id="barangayTableBody">
+                <tr class="admin-table-placeholder">
+                  <td colspan="9">Loading…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="admin-chart-title" style="margin-top: 1.5rem">By age group</h3>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Age group</th>
+                  <th scope="col">Patients</th>
+                  <th scope="col">With vitals</th>
+                  <th scope="col">Avg BP</th>
+                  <th scope="col">Avg HR (bpm)</th>
+                  <th scope="col">Avg temp (°C)</th>
+                  <th scope="col">Avg glucose (mg/dL)</th>
+                  <th scope="col">Avg weight (kg)</th>
+                  <th scope="col">Risk mix</th>
+                </tr>
+              </thead>
+              <tbody id="ageTableBody">
+                <tr class="admin-table-placeholder">
+                  <td colspan="9">Loading…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="admin-chart-title" style="margin-top: 1.5rem">By gender</h3>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th scope="col">Gender</th>
+                  <th scope="col">Patients</th>
+                  <th scope="col">With vitals</th>
+                  <th scope="col">Avg BP</th>
+                  <th scope="col">Avg HR (bpm)</th>
+                  <th scope="col">Avg temp (°C)</th>
+                  <th scope="col">Avg glucose (mg/dL)</th>
+                  <th scope="col">Avg weight (kg)</th>
+                  <th scope="col">Risk mix</th>
+                </tr>
+              </thead>
+              <tbody id="genderTableBody">
+                <tr class="admin-table-placeholder">
+                  <td colspan="9">Loading…</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="geo-report-section" aria-labelledby="heatmapHeading">
+          <h2 id="heatmapHeading">Risk intensity grid by sitio</h2>
+          <p class="geo-report-caption">
+            Each cell shows the percentage of monitored patients in that sitio
+            with an elevated or high reading for the vital sign. Darker cells
+            indicate a more intense risk concentration.
+          </p>
+          <div class="admin-table-wrap" id="heatmapWrap">
+            <p class="admin-status" style="padding: 1rem">Loading heatmap…</p>
+          </div>
+          <div class="geo-heat-legend" aria-label="Heatmap legend">
+            <span><i class="geo-swatch geo-heat--none"></i>No data / 0%</span>
+            <span><i class="geo-swatch geo-heat--low"></i>1–24% flagged</span>
+            <span><i class="geo-swatch geo-heat--moderate"></i>25–49% flagged</span>
+            <span><i class="geo-swatch geo-heat--high"></i>50%+ flagged</span>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; <span id="y"></span> HealthBayan+. Geographical health report.</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+      (function () {
+        document.getElementById("y").textContent = new Date().getFullYear();
+
+        var isAdmin = window.location.pathname.indexOf("/admin/") === 0;
+        var endpoint = isAdmin
+          ? "/api/admin/geographical-health-report"
+          : "/api/bhw/geographical-health-report";
+        var backLink = document.getElementById("reportBackLink");
+        var brandLink = document.getElementById("reportBrandLink");
+        var roleBadge = document.getElementById("reportRoleBadge");
+        var statusEl = document.getElementById("reportStatus");
+        var metaEl = document.getElementById("reportMeta");
+        var chartVitals = null;
+        var chartRisk = null;
+
+        if (backLink) {
+          backLink.href = isAdmin ? "/admin/homepage" : "/homepage";
+          backLink.textContent = isAdmin
+            ? "\u2190 Back to dashboard"
+            : "\u2190 Back to homepage";
+        }
+        if (brandLink) {
+          brandLink.href = isAdmin ? "/admin/homepage" : "/homepage";
+        }
+        if (roleBadge) roleBadge.textContent = isAdmin ? "Admin" : "BHW";
+
+        function escapeHtml(value) {
+          return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        function fmt(value) {
+          if (value === null || value === undefined || value === "") return "—";
+          var num = Number(value);
+          if (!isFinite(num)) return "—";
+          return String(Math.round(num * 10) / 10);
+        }
+
+        function bpText(averages) {
+          var sys = averages ? averages.systolic : null;
+          var dia = averages ? averages.diastolic : null;
+          if (sys == null && dia == null) return "—";
+          return fmt(sys) + "/" + fmt(dia);
+        }
+
+        var RISK_LABELS = {
+          none: "No data",
+          normal: "Normal",
+          low: "Low",
+          moderate: "Moderate",
+          high: "High",
+          elevated: "Elevated",
+          unknown: "Unknown",
+        };
+
+        function riskMix(counts) {
+          counts = counts || {};
+          return (
+            '<span class="geo-risk-mix">' +
+            '<span class="geo-risk-normal">' +
+            (counts.normal || 0) +
+            " normal</span> · " +
+            '<span class="geo-risk-elevated">' +
+            (counts.elevated || 0) +
+            " elevated</span> · " +
+            '<span class="geo-risk-high">' +
+            (counts.high || 0) +
+            " high</span>" +
+            "</span>"
+          );
+        }
+
+        function renderKpis(data) {
+          var totals = data.totals || {};
+          var risks = totals.risk_counts || {};
+          var sitios = (data.groups && data.groups.barangay) || [];
+          document.getElementById("kpiPatients").textContent = totals.patients || 0;
+          document.getElementById("kpiWithVitals").textContent =
+            totals.with_vitals || 0;
+          document.getElementById("kpiHighRisk").textContent = risks.high || 0;
+          document.getElementById("kpiElevated").textContent = risks.elevated || 0;
+          document.getElementById("kpiSitios").textContent = sitios.length;
+        }
+
+        function renderGroupTable(tbodyId, groups) {
+          var tbody = document.getElementById(tbodyId);
+          if (!tbody) return;
+          if (!groups || !groups.length) {
+            tbody.innerHTML =
+              '<tr class="admin-table-placeholder"><td colspan="9">No data available.</td></tr>';
+            return;
+          }
+          tbody.innerHTML = groups
+            .map(function (group) {
+              var avg = group.averages || {};
+              return (
+                "<tr>" +
+                "<td><strong>" +
+                escapeHtml(group.label) +
+                "</strong></td>" +
+                "<td>" +
+                (group.patient_count || 0) +
+                "</td>" +
+                "<td>" +
+                (group.with_vitals || 0) +
+                "</td>" +
+                "<td>" +
+                bpText(avg) +
+                "</td>" +
+                "<td>" +
+                fmt(avg.heart_rate) +
+                "</td>" +
+                "<td>" +
+                fmt(avg.temperature) +
+                "</td>" +
+                "<td>" +
+                fmt(avg.glucose) +
+                "</td>" +
+                "<td>" +
+                fmt(avg.weight) +
+                "</td>" +
+                "<td>" +
+                riskMix(group.risk_counts) +
+                "</td>" +
+                "</tr>"
+              );
+            })
+            .join("");
+        }
+
+        function renderHeatmap(data) {
+          var wrap = document.getElementById("heatmapWrap");
+          if (!wrap) return;
+          var metrics = (data.heatmap && data.heatmap.metrics) || [];
+          var sitios = (data.heatmap && data.heatmap.sitios) || [];
+          if (!sitios.length) {
+            wrap.innerHTML =
+              '<p class="admin-status" style="padding: 1rem">No sitio data available.</p>';
+            return;
+          }
+
+          var head =
+            "<thead><tr>" +
+            '<th scope="col">Sitio / Barangay</th>' +
+            '<th scope="col">Patients</th>' +
+            '<th scope="col">With vitals</th>' +
+            '<th scope="col">Overall risk</th>' +
+            metrics
+              .map(function (metric) {
+                return (
+                  '<th scope="col" title="' +
+                  escapeHtml(metric.threshold) +
+                  '">' +
+                  escapeHtml(metric.label) +
+                  "</th>"
+                );
+              })
+              .join("") +
+            "</tr></thead>";
+
+          var body = sitios
+            .map(function (sitio) {
+              var level = sitio.risk_level || "none";
+              var riskBadge =
+                '<span class="geo-risk-badge geo-risk--' +
+                level +
+                '">' +
+                (RISK_LABELS[level] || level) +
+                "</span>";
+              var cells = metrics
+                .map(function (metric) {
+                  var cell = (sitio.flags && sitio.flags[metric.key]) || {
+                    total: 0,
+                    flagged: 0,
+                    percent: 0,
+                    level: "none",
+                  };
+                  return (
+                    '<td class="geo-heat geo-heat--' +
+                    (cell.level || "none") +
+                    '" title="' +
+                    escapeHtml(
+                      cell.flagged +
+                        " of " +
+                        cell.total +
+                        " monitored patients flagged for " +
+                        metric.label.toLowerCase(),
+                    ) +
+                    '">' +
+                    "<strong>" +
+                    (cell.percent || 0) +
+                    "%</strong>" +
+                    '<span class="geo-heat-sub">' +
+                    (cell.flagged || 0) +
+                    "/" +
+                    (cell.total || 0) +
+                    "</span></td>"
+                  );
+                })
+                .join("");
+              return (
+                "<tr>" +
+                "<td><strong>" +
+                escapeHtml(sitio.label) +
+                "</strong></td>" +
+                "<td>" +
+                (sitio.patient_count || 0) +
+                "</td>" +
+                "<td>" +
+                (sitio.with_vitals || 0) +
+                "</td>" +
+                "<td>" +
+                riskBadge +
+                "</td>" +
+                cells +
+                "</tr>"
+              );
+            })
+            .join("");
+
+          wrap.innerHTML =
+            '<table class="admin-table geo-heatmap-table">' +
+            head +
+            "<tbody>" +
+            body +
+            "</tbody></table>";
+        }
+
+        function averagesFor(groups, key) {
+          return groups.map(function (group) {
+            var value = group.averages ? group.averages[key] : null;
+            return value === null || value === undefined ? null : value;
+          });
+        }
+
+        function renderCharts(data) {
+          if (typeof Chart === "undefined") {
+            statusEl.textContent =
+              "Report loaded, but the chart library failed to load. Check your network connection.";
+            return;
+          }
+          var groups = (data.groups && data.groups.barangay) || [];
+          var labels = groups.map(function (group) {
+            return group.label;
+          });
+
+          var vitalsCtx = document.getElementById("chartVitalsBySitio");
+          if (chartVitals) chartVitals.destroy();
+          chartVitals = new Chart(vitalsCtx, {
+            type: "bar",
+            data: {
+              labels: labels,
+              datasets: [
+                {
+                  label: "Avg systolic BP (mmHg)",
+                  data: averagesFor(groups, "systolic"),
+                  backgroundColor: "rgba(220, 38, 38, 0.55)",
+                  borderColor: "rgba(185, 28, 28, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 5,
+                },
+                {
+                  label: "Avg diastolic BP (mmHg)",
+                  data: averagesFor(groups, "diastolic"),
+                  backgroundColor: "rgba(249, 115, 22, 0.55)",
+                  borderColor: "rgba(194, 65, 12, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 5,
+                },
+                {
+                  label: "Avg heart rate (bpm)",
+                  data: averagesFor(groups, "heart_rate"),
+                  backgroundColor: "rgba(13, 148, 136, 0.55)",
+                  borderColor: "rgba(15, 118, 110, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 5,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                y: { beginAtZero: true },
+              },
+              plugins: {
+                legend: { position: "bottom" },
+              },
+            },
+          });
+
+          var riskCtx = document.getElementById("chartRiskBySitio");
+          if (chartRisk) chartRisk.destroy();
+          chartRisk = new Chart(riskCtx, {
+            type: "bar",
+            data: {
+              labels: labels,
+              datasets: [
+                {
+                  label: "Normal",
+                  data: groups.map(function (group) {
+                    return (group.risk_counts && group.risk_counts.normal) || 0;
+                  }),
+                  backgroundColor: "rgba(22, 163, 74, 0.6)",
+                  borderColor: "rgba(21, 128, 61, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 5,
+                },
+                {
+                  label: "Elevated",
+                  data: groups.map(function (group) {
+                    return (group.risk_counts && group.risk_counts.elevated) || 0;
+                  }),
+                  backgroundColor: "rgba(245, 158, 11, 0.65)",
+                  borderColor: "rgba(180, 83, 9, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 5,
+                },
+                {
+                  label: "High",
+                  data: groups.map(function (group) {
+                    return (group.risk_counts && group.risk_counts.high) || 0;
+                  }),
+                  backgroundColor: "rgba(220, 38, 38, 0.6)",
+                  borderColor: "rgba(153, 27, 27, 0.9)",
+                  borderWidth: 1,
+                  borderRadius: 5,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              scales: {
+                x: { stacked: true },
+                y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } },
+              },
+              plugins: {
+                legend: { position: "bottom" },
+              },
+            },
+          });
+        }
+
+        function loadReport() {
+          statusEl.textContent = "Loading report…";
+          fetch(endpoint, {
+            credentials: "same-origin",
+            cache: "no-store",
+          })
+            .then(function (res) {
+              return res.text().then(function (text) {
+                var payload = null;
+                if (text) {
+                  try {
+                    payload = JSON.parse(text);
+                  } catch (err) {
+                    payload = null;
+                  }
+                }
+                return { ok: res.ok, status: res.status, data: payload || {} };
+              });
+            })
+            .then(function (result) {
+              if (result.status === 401) {
+                window.location.href = isAdmin ? "/admin/login" : "/user/login";
+                return;
+              }
+              if (!result.ok || result.data.status !== "ok") {
+                statusEl.textContent =
+                  (result.data && result.data.message) ||
+                  "Could not load the geographical health report.";
+                return;
+              }
+
+              var data = result.data;
+              var warnings = data.warnings || [];
+              statusEl.textContent = warnings.length ? warnings.join(" ") : "";
+              metaEl.textContent =
+                "Generated " +
+                (data.generated_at || new Date().toLocaleString()) +
+                " from the live patient and monitoring database.";
+
+              renderKpis(data);
+              renderGroupTable(
+                "barangayTableBody",
+                (data.groups && data.groups.barangay) || [],
+              );
+              renderGroupTable(
+                "ageTableBody",
+                (data.groups && data.groups.age_group) || [],
+              );
+              renderGroupTable(
+                "genderTableBody",
+                (data.groups && data.groups.gender) || [],
+              );
+              renderHeatmap(data);
+              renderCharts(data);
+            })
+            .catch(function (err) {
+              statusEl.textContent =
+                "Could not load the report: " +
+                (err && err.message ? err.message : "network error.");
+            });
+        }
+
+        var printBtn = document.getElementById("reportPrintBtn");
+        if (printBtn) {
+          printBtn.addEventListener("click", function () {
+            window.print();
+          });
+        }
+
+        loadReport();
+      })();
+    </script>
+    <script src="/static/app-shell.js" defer></script>
+  </body>
+</html>
