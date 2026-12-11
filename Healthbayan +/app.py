@@ -1656,6 +1656,443 @@ def _monitoring_record_ai_fields(category, visit_type, notes, age=None):
     )
 
 
+def _extract_patient_vitals(notes):
+    vitals = {}
+    for raw_line in _normalize_multiline_text(notes or '').split('\n'):
+        line = raw_line.strip().lstrip('-').strip()
+        match = re.match(r'^([^:]{1,40}):\s*(.+)$', line)
+        if not match:
+            continue
+        label = match.group(1).strip().lower()
+        value = match.group(2).strip()
+        if not value or value.lower() in ('n/a', 'na', '-', 'none'):
+            continue
+        if label == 'bp' or label.startswith('bp ') or 'blood pressure' in label:
+            vitals['blood_pressure'] = value
+        elif label.startswith('heart rate'):
+            vitals['heart_rate'] = value
+        elif label in ('temperature', 'temperature (c)', 'temp'):
+            vitals['temperature'] = value
+        elif label in ('weight', 'weight (kg)'):
+            vitals['weight'] = value
+        elif label.startswith('glucose'):
+            vitals['glucose'] = value
+    return vitals
+
+
+def _latest_patient_vitals(conn, patient_id, limit=20):
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT notes
+            FROM patient_visit_logs
+            WHERE patient_id = ?
+            ORDER BY visited_at DESC, id DESC
+            LIMIT ?
+            """,
+            (patient_id, limit),
+        )
+        rows = cursor.fetchall()
+    except Error:
+        return {}
+    finally:
+        cursor.close()
+    vitals = {}
+    for row in rows:
+        for key, value in _extract_patient_vitals(row.get('notes') or '').items():
+            if key not in vitals:
+                vitals[key] = value
+    return vitals
+
+
+AGE_GROUP_DEFINITIONS = (
+    ('child', 'Children (0-12)'),
+    ('adolescent', 'Adolescents (13-17)'),
+    ('adult', 'Adults (18-59)'),
+    ('senior', 'Seniors (60+)'),
+    ('unknown', 'Unknown age'),
+)
+
+GENDER_DEFINITIONS = (
+    ('female', 'Female'),
+    ('male', 'Male'),
+    ('other', 'Other'),
+    ('unknown', 'Unknown'),
+)
+
+HEATMAP_METRICS = (
+    {'key': 'bp', 'label': 'Blood pressure', 'threshold': 'Systolic ≥ 130 or diastolic ≥ 85'},
+    {'key': 'glucose', 'label': 'Glucose', 'threshold': '≥ 180 or < 70 mg/dL'},
+    {'key': 'temperature', 'label': 'Temperature', 'threshold': '≥ 38 or < 36 °C'},
+    {'key': 'heart_rate', 'label': 'Heart rate', 'threshold': '> 100 or < 60 bpm'},
+)
+
+
+def _age_group_key(age):
+    if age is None or age == '':
+        return 'unknown'
+    try:
+        value = int(age)
+    except (TypeError, ValueError):
+        return 'unknown'
+    if value < 0:
+        return 'unknown'
+    if value <= 12:
+        return 'child'
+    if value <= 17:
+        return 'adolescent'
+    if value <= 59:
+        return 'adult'
+    return 'senior'
+
+
+def _first_vital_number(value):
+    if value is None:
+        return None
+    match = re.search(r'-?\d+(?:\.\d+)?', str(value).replace(',', '.'))
+    if not match:
+        return None
+    try:
+        return float(match.group())
+    except ValueError:
+        return None
+
+
+def _parse_blood_pressure(value):
+    if value is None:
+        return None, None
+    match = re.search(r'(\d{2,3})\s*/\s*(\d{2,3})', str(value))
+    if not match:
+        return None, None
+    try:
+        return float(match.group(1)), float(match.group(2))
+    except ValueError:
+        return None, None
+
+
+def _gender_key(value):
+    key = (value or '').strip().lower()
+    if key in ('female', 'f'):
+        return 'female'
+    if key in ('male', 'm'):
+        return 'male'
+    if key == 'other':
+        return 'other'
+    return 'unknown'
+
+
+def _classify_vitals(vitals):
+    """Classify latest patient vitals into normal/elevated/high risk levels."""
+    systolic, diastolic = _parse_blood_pressure(vitals.get('blood_pressure'))
+    glucose = _first_vital_number(vitals.get('glucose'))
+    temperature = _first_vital_number(vitals.get('temperature'))
+    heart_rate = _first_vital_number(vitals.get('heart_rate'))
+    weight = _first_vital_number(vitals.get('weight'))
+
+    metrics = {
+        'bp': {'level': 'unknown', 'value': None},
+        'glucose': {'level': 'unknown', 'value': glucose},
+        'temperature': {'level': 'unknown', 'value': temperature},
+        'heart_rate': {'level': 'unknown', 'value': heart_rate},
+        'weight': {'level': 'unknown', 'value': weight},
+    }
+
+    if systolic is not None and diastolic is not None:
+        metrics['bp']['value'] = {'systolic': systolic, 'diastolic': diastolic}
+        if systolic >= 140 or diastolic >= 90:
+            metrics['bp']['level'] = 'high'
+        elif systolic >= 130 or diastolic >= 85:
+            metrics['bp']['level'] = 'elevated'
+        else:
+            metrics['bp']['level'] = 'normal'
+
+    if glucose is not None:
+        if glucose >= 250 or glucose < 60:
+            metrics['glucose']['level'] = 'high'
+        elif glucose >= 180 or glucose < 70:
+            metrics['glucose']['level'] = 'elevated'
+        else:
+            metrics['glucose']['level'] = 'normal'
+
+    if temperature is not None:
+        if temperature >= 39.5 or temperature < 35:
+            metrics['temperature']['level'] = 'high'
+        elif temperature >= 38 or temperature < 36:
+            metrics['temperature']['level'] = 'elevated'
+        else:
+            metrics['temperature']['level'] = 'normal'
+
+    if heart_rate is not None:
+        if heart_rate < 50 or heart_rate > 120:
+            metrics['heart_rate']['level'] = 'high'
+        elif heart_rate < 60 or heart_rate > 100:
+            metrics['heart_rate']['level'] = 'elevated'
+        else:
+            metrics['heart_rate']['level'] = 'normal'
+
+    if weight is not None:
+        metrics['weight']['level'] = 'monitored'
+
+    levels = [
+        item['level']
+        for key, item in metrics.items()
+        if key != 'weight' and item['level'] != 'unknown'
+    ]
+    if 'high' in levels:
+        overall = 'high'
+    elif 'elevated' in levels:
+        overall = 'elevated'
+    elif levels:
+        overall = 'normal'
+    else:
+        overall = 'unknown'
+
+    return {
+        'metrics': metrics,
+        'overall': overall,
+        'systolic': systolic,
+        'diastolic': diastolic,
+    }
+
+
+def _new_vitals_group(key, label):
+    return {
+        'key': key,
+        'label': label,
+        'patient_count': 0,
+        'with_vitals': 0,
+        'risk_counts': {'normal': 0, 'elevated': 0, 'high': 0, 'unknown': 0},
+        'metrics': {
+            'weight': [],
+            'temperature': [],
+            'glucose': [],
+            'systolic': [],
+            'diastolic': [],
+            'heart_rate': [],
+        },
+        'flags': {
+            'bp': {'total': 0, 'flagged': 0},
+            'glucose': {'total': 0, 'flagged': 0},
+            'temperature': {'total': 0, 'flagged': 0},
+            'heart_rate': {'total': 0, 'flagged': 0},
+        },
+    }
+
+
+def _average(values):
+    if not values:
+        return None
+    return round(sum(values) / len(values), 1)
+
+
+def _heat_level(percent, total):
+    if not total:
+        return 'none'
+    if percent >= 50:
+        return 'high'
+    if percent >= 25:
+        return 'moderate'
+    if percent > 0:
+        return 'low'
+    return 'none'
+
+
+def _risk_level_from_counts(risk_counts, with_vitals):
+    if not with_vitals:
+        return 'none'
+    high = risk_counts.get('high', 0)
+    elevated = risk_counts.get('elevated', 0)
+    if high / with_vitals >= 0.25:
+        return 'high'
+    if (high + elevated) / with_vitals >= 0.5:
+        return 'moderate'
+    if high + elevated > 0:
+        return 'low'
+    return 'normal'
+
+
+def _finalize_vitals_group(group):
+    averages = {key: _average(values) for key, values in group['metrics'].items()}
+    flags = {}
+    for key, item in group['flags'].items():
+        total = item['total']
+        flagged = item['flagged']
+        percent = round((flagged / total) * 100) if total else 0
+        flags[key] = {
+            'total': total,
+            'flagged': flagged,
+            'percent': percent,
+            'level': _heat_level(percent, total),
+        }
+    return {
+        'key': group['key'],
+        'label': group['label'],
+        'patient_count': group['patient_count'],
+        'with_vitals': group['with_vitals'],
+        'risk_counts': group['risk_counts'],
+        'averages': averages,
+        'flags': flags,
+        'risk_level': _risk_level_from_counts(group['risk_counts'], group['with_vitals']),
+    }
+
+
+def _apply_vitals_to_group(group, risk):
+    metrics = risk['metrics']
+    group['patient_count'] += 1
+    has_vitals = risk['systolic'] is not None or any(
+        metrics[key]['value'] is not None
+        for key in ('weight', 'temperature', 'glucose', 'heart_rate')
+    )
+    if has_vitals:
+        group['with_vitals'] += 1
+    group['risk_counts'][risk['overall']] += 1
+
+    for key in ('weight', 'temperature', 'glucose', 'heart_rate'):
+        value = metrics[key]['value']
+        if value is not None:
+            group['metrics'][key].append(float(value))
+    if risk['systolic'] is not None:
+        group['metrics']['systolic'].append(risk['systolic'])
+    if risk['diastolic'] is not None:
+        group['metrics']['diastolic'].append(risk['diastolic'])
+
+    for key in ('bp', 'glucose', 'temperature', 'heart_rate'):
+        level = metrics[key]['level']
+        if level == 'unknown':
+            continue
+        group['flags'][key]['total'] += 1
+        if level in ('elevated', 'high'):
+            group['flags'][key]['flagged'] += 1
+
+
+def _collect_geographical_health_report(conn):
+    """Aggregate latest patient vitals by sitio/barangay, age group, and gender."""
+    report = {
+        'status': 'ok',
+        'generated_at': datetime.now().isoformat(sep=' ', timespec='seconds'),
+        'totals': {
+            'patients': 0,
+            'with_vitals': 0,
+            'visits': 0,
+            'risk_counts': {'normal': 0, 'elevated': 0, 'high': 0, 'unknown': 0},
+        },
+        'groups': {'barangay': [], 'age_group': [], 'gender': []},
+        'heatmap': {'sitios': [], 'metrics': list(HEATMAP_METRICS)},
+        'warnings': [],
+    }
+    warnings = report['warnings']
+
+    if not _table_exists(conn, 'patients'):
+        warnings.append('patients table missing — restart the app to create it automatically')
+        return report
+
+    age_groups = {key: _new_vitals_group(key, label) for key, label in AGE_GROUP_DEFINITIONS}
+    gender_groups = {key: _new_vitals_group(key, label) for key, label in GENDER_DEFINITIONS}
+    barangay_groups = {}
+
+    has_visits = _table_exists(conn, 'patient_visit_logs')
+    cursor = conn.cursor()
+    try:
+        if has_visits:
+            cursor.execute('SELECT COUNT(*) AS c FROM patient_visit_logs')
+            report['totals']['visits'] = _as_int(cursor.fetchone()['c'])
+            cursor.execute(
+                """
+                SELECT p.id AS patient_id, p.first_name, p.last_name, p.sex,
+                       p.age, p.date_of_birth, p.barangay,
+                       v.notes
+                FROM patients p
+                LEFT JOIN patient_visit_logs v ON v.patient_id = p.id
+                ORDER BY p.id ASC, v.visited_at DESC, v.id DESC
+                """
+            )
+        else:
+            warnings.append('patient_visit_logs table missing — vitals cannot be read')
+            cursor.execute(
+                """
+                SELECT id AS patient_id, first_name, last_name, sex, age,
+                       date_of_birth, barangay
+                FROM patients
+                ORDER BY id ASC
+                """
+            )
+        rows = cursor.fetchall()
+    except Error as err:
+        warnings.append(f'Could not read geographical health data: {err!s}')
+        return report
+    finally:
+        cursor.close()
+
+    patients = {}
+    for row in rows:
+        patient_id = row.get('patient_id')
+        if patient_id not in patients:
+            patients[patient_id] = {
+                'sex': row.get('sex'),
+                'age': row.get('age'),
+                'date_of_birth': row.get('date_of_birth'),
+                'barangay': row.get('barangay'),
+                'vitals': {},
+            }
+        notes = row.get('notes')
+        if not notes:
+            continue
+        for key, value in _extract_patient_vitals(notes).items():
+            if key not in patients[patient_id]['vitals']:
+                patients[patient_id]['vitals'][key] = value
+
+    for patient in patients.values():
+        age_value = patient.get('age')
+        if age_value in (None, ''):
+            computed = _age_from_dob(patient.get('date_of_birth'))
+            age_value = computed if computed != '' else None
+        age_key = _age_group_key(age_value)
+        gender_key = _gender_key(patient.get('sex'))
+
+        barangay_label = (patient.get('barangay') or '').strip()
+        if not barangay_label:
+            barangay_label = 'Unspecified'
+        barangay_key = barangay_label.lower()
+        if barangay_key not in barangay_groups:
+            barangay_groups[barangay_key] = _new_vitals_group(barangay_key, barangay_label)
+
+        risk = _classify_vitals(patient.get('vitals') or {})
+        report['totals']['patients'] += 1
+        report['totals']['risk_counts'][risk['overall']] += 1
+        if any(
+            risk['metrics'][key]['value'] is not None
+            for key in ('weight', 'temperature', 'glucose', 'heart_rate')
+        ) or risk['systolic'] is not None:
+            report['totals']['with_vitals'] += 1
+
+        _apply_vitals_to_group(age_groups[age_key], risk)
+        _apply_vitals_to_group(gender_groups[gender_key], risk)
+        _apply_vitals_to_group(barangay_groups[barangay_key], risk)
+
+    def sorted_groups(groups):
+        return sorted(
+            (_finalize_vitals_group(g) for g in groups.values()),
+            key=lambda item: (-item['patient_count'], item['label'].lower()),
+        )
+
+    report['groups']['barangay'] = sorted_groups(barangay_groups)
+    report['groups']['age_group'] = sorted_groups(age_groups)
+    report['groups']['gender'] = sorted_groups(gender_groups)
+    report['heatmap']['sitios'] = [
+        {
+            'label': group['label'],
+            'patient_count': group['patient_count'],
+            'with_vitals': group['with_vitals'],
+            'risk_level': group['risk_level'],
+            'risk_counts': group['risk_counts'],
+            'flags': group['flags'],
+        }
+        for group in report['groups']['barangay']
+    ]
+    return report
+
+
 def _parse_ai_list(value):
     if isinstance(value, (list, tuple)):
         return [str(item).strip() for item in value if str(item).strip()]
@@ -2200,6 +2637,13 @@ def admin_monitoring_records_page():
     return send_from_directory(str(TEMPLATES_DIR / 'admin'), 'admin-monitoring-records.html')
 
 
+@app.route('/admin/reports/geographical-health')
+def admin_geographical_health_page():
+    if not admin_must_be_logged_in():
+        return redirect('/admin/login')
+    return send_from_directory(str(TEMPLATES_DIR), 'geographical-health-report.html')
+
+
 @app.route('/bhw/patients')
 def bhw_patients_page():
     if not bhw_must_be_logged_in():
@@ -2279,6 +2723,13 @@ def bhw_monitoring_records_page():
     if not bhw_must_be_logged_in():
         return redirect('/user/login')
     return send_from_directory(str(TEMPLATES_DIR / 'users'), 'bhw-monitoring-records.html')
+
+
+@app.route('/bhw/reports/geographical-health')
+def bhw_geographical_health_page():
+    if not bhw_must_be_logged_in():
+        return redirect('/user/login')
+    return send_from_directory(str(TEMPLATES_DIR), 'geographical-health-report.html')
 
 
 @app.route('/bhw/immunizations')
@@ -3666,6 +4117,48 @@ def api_admin_health_stats_pdf():
     )
 
 
+@app.route('/api/admin/geographical-health-report', methods=['GET'])
+def api_admin_geographical_health_report():
+    if not admin_must_be_logged_in():
+        return jsonify({'status': 'error', 'message': 'Administrator sign-in required.'}), 401
+    conn = get_db()
+    if not conn:
+        return jsonify({
+            'status': 'error',
+            'message': 'Database is not available.',
+        }), 503
+    try:
+        report = _collect_geographical_health_report(conn)
+    except Exception as err:
+        app.logger.exception('Could not build geographical health report')
+        return jsonify({
+            'status': 'error',
+            'message': f'Could not load report: {err!s}',
+        }), 500
+    return jsonify(report), 200
+
+
+@app.route('/api/bhw/geographical-health-report', methods=['GET'])
+def api_bhw_geographical_health_report():
+    if not bhw_must_be_logged_in():
+        return jsonify({'status': 'error', 'message': 'BHW sign-in required.'}), 401
+    conn = get_db()
+    if not conn:
+        return jsonify({
+            'status': 'error',
+            'message': 'Database is not available.',
+        }), 503
+    try:
+        report = _collect_geographical_health_report(conn)
+    except Exception as err:
+        app.logger.exception('Could not build geographical health report')
+        return jsonify({
+            'status': 'error',
+            'message': f'Could not load report: {err!s}',
+        }), 500
+    return jsonify(report), 200
+
+
 @app.route('/api/admin/announcements', methods=['POST'])
 def api_admin_announcement_create():
     if not admin_must_be_logged_in():
@@ -3884,6 +4377,48 @@ def api_admin_patient_visits_list(patient_id):
     for row in rows:
         _serialize_visit_row(row)
     return jsonify({'status': 'ok', 'visits': rows}), 200
+
+
+@app.route('/api/admin/patients/<int:patient_id>/health-recommendation', methods=['GET'])
+def api_admin_patient_health_recommendation(patient_id):
+    if not admin_must_be_logged_in():
+        return jsonify({'status': 'error', 'message': 'Administrator sign-in required.'}), 401
+    conn = get_db()
+    if not conn:
+        return jsonify({
+            'status': 'error',
+            'message': 'Database is not available.',
+        }), 503
+    if not _patient_exists(patient_id):
+        return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
+    vitals = _latest_patient_vitals(conn, patient_id)
+    if not vitals:
+        return jsonify({
+            'status': 'ok',
+            'recommendation': None,
+            'vitals': {},
+            'message': 'No monitoring vitals have been recorded for this patient yet.',
+        }), 200
+    context = _monitoring_patient_context(conn, patient_id) or {}
+    findings = {
+        'age': context.get('age'),
+        'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
+        'vitals': vitals,
+    }
+    data, err = _call_gemini_monitoring_support(
+        'Patient health record', context.get('name'), findings
+    )
+    if err:
+        return jsonify({'status': 'error', 'message': err, 'vitals': vitals}), 502
+    status = data.get('patient_status') or {}
+    return jsonify({
+        'status': 'ok',
+        'vitals': vitals,
+        'recommendation': {
+            'summary': status.get('reason') or '',
+            'recommendations': data.get('recommendations') or [],
+        },
+    }), 200
 
 
 @app.route('/api/admin/patients/<int:patient_id>/visits', methods=['POST'])
