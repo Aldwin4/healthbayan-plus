@@ -4665,65 +4665,86 @@ def api_bhw_patient_health_recommendation(patient_id):
             'status': 'error',
             'message': 'Database is not available.',
         }), 503
-    if not _patient_exists(patient_id):
-        return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
-    vitals = _latest_patient_vitals(conn, patient_id)
-    latest_visit = _latest_health_visit(conn, patient_id)
-    if not vitals and not latest_visit:
-        return jsonify({
-            'status': 'ok',
-            'recommendation': None,
-            'vitals': {},
-            'message': 'No monitoring vitals have been recorded for this patient yet.',
-        }), 200
-    context = _monitoring_patient_context(conn, patient_id) or {}
-    findings = {
-        'age': context.get('age'),
-        'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
-        'vitals': vitals,
-    }
-    if latest_visit:
-        visited_at = latest_visit.get('visited_at')
-        findings['latest_visit_type'] = latest_visit.get('visit_type')
-        findings['latest_visit_at'] = (
-            visited_at.isoformat(sep=' ', timespec='seconds')
-            if hasattr(visited_at, 'isoformat') else visited_at
+    vitals = {}
+    latest_visit = None
+    context = {}
+    try:
+        if not _patient_exists(patient_id):
+            return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
+        vitals = _latest_patient_vitals(conn, patient_id) or {}
+        latest_visit = _latest_health_visit(conn, patient_id)
+        if not vitals and not latest_visit:
+            return jsonify({
+                'status': 'ok',
+                'recommendation': None,
+                'vitals': {},
+                'message': 'No monitoring vitals have been recorded for this patient yet.',
+            }), 200
+        context = _monitoring_patient_context(conn, patient_id) or {}
+        findings = {
+            'age': context.get('age'),
+            'care_group': _patient_category_label(context.get('category')) if context.get('category') else 'unknown',
+            'vitals': vitals,
+        }
+        if latest_visit:
+            visited_at = latest_visit.get('visited_at')
+            findings['latest_visit_type'] = latest_visit.get('visit_type')
+            findings['latest_visit_at'] = (
+                visited_at.isoformat(sep=' ', timespec='seconds')
+                if hasattr(visited_at, 'isoformat') else visited_at
+            )
+            findings['latest_findings'] = _strip_monitoring_ai_sections(
+                latest_visit.get('notes') or ''
+            )[:1200]
+            findings['recorded_status'] = _monitoring_risk_from_notes(
+                _strip_monitoring_ai_sections(latest_visit.get('notes') or '')
+            )
+        data, err = _call_gemini_monitoring_support(
+            'Patient health record', context.get('name'), findings
         )
-        findings['latest_findings'] = _strip_monitoring_ai_sections(
-            latest_visit.get('notes') or ''
-        )[:1200]
-        findings['recorded_status'] = _monitoring_risk_from_notes(
-            _strip_monitoring_ai_sections(latest_visit.get('notes') or '')
-        )
-    data, err = _call_gemini_monitoring_support(
-        'Patient health record', context.get('name'), findings
-    )
-    if err or not data:
+        if err or not data:
+            return jsonify({
+                'status': 'ok',
+                'vitals': vitals,
+                'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+                'ai_available': False,
+            }), 200
+        status = data.get('patient_status') or {}
+        recommendations = data.get('recommendations') or []
+        summary = status.get('reason') or ''
+        if not recommendations and not summary:
+            return jsonify({
+                'status': 'ok',
+                'vitals': vitals,
+                'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+                'ai_available': False,
+            }), 200
         return jsonify({
             'status': 'ok',
             'vitals': vitals,
-            'recommendation': _local_health_recommendation(vitals, context, latest_visit),
-            'ai_available': False,
+            'recommendation': {
+                'summary': summary,
+                'recommendations': recommendations,
+            },
+            'ai_available': True,
         }), 200
-    status = data.get('patient_status') or {}
-    recommendations = data.get('recommendations') or []
-    summary = status.get('reason') or ''
-    if not recommendations and not summary:
+    except Exception:
+        try:
+            fallback = _local_health_recommendation(vitals, context, latest_visit)
+        except Exception:
+            fallback = {
+                'summary': 'Personalized guidance is temporarily unavailable. Continue routine monitoring and record any new symptoms.',
+                'recommendations': [
+                    'Continue routine monitoring and record any new symptoms.',
+                ],
+            }
         return jsonify({
             'status': 'ok',
-            'vitals': vitals,
-            'recommendation': _local_health_recommendation(vitals, context, latest_visit),
+            'vitals': vitals or {},
+            'recommendation': fallback,
             'ai_available': False,
+            'message': 'Personalized guidance is temporarily unavailable; showing a basic recommendation.',
         }), 200
-    return jsonify({
-        'status': 'ok',
-        'vitals': vitals,
-        'recommendation': {
-            'summary': summary,
-            'recommendations': recommendations,
-        },
-        'ai_available': True,
-    }), 200
 
 
 @app.route('/api/admin/patients/<int:patient_id>/visits', methods=['POST'])
