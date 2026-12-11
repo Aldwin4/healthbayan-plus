@@ -4671,9 +4671,15 @@ def api_bhw_patient_health_recommendation(patient_id):
             }), 503
         if not _patient_exists(patient_id):
             return jsonify({'status': 'error', 'message': 'Patient not found.'}), 404
-        vitals = _latest_patient_vitals(conn, patient_id) or {}
-        if not isinstance(vitals, dict):
-            vitals = {}
+        raw_vitals = _latest_patient_vitals(conn, patient_id)
+        vitals = {}
+        if isinstance(raw_vitals, dict):
+            for key, value in raw_vitals.items():
+                if value is None:
+                    continue
+                text = str(value).strip()
+                if text:
+                    vitals[str(key)] = text
         latest_visit = _latest_health_visit(conn, patient_id)
         if not vitals and not latest_visit:
             return jsonify({
